@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/teambition/rrule-go"
 	"tinycld.org/core/appstate"
 	"tinycld.org/core/caldav"

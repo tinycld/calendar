@@ -3,7 +3,7 @@ package calendar
 import (
 	"testing"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // guest_lifecycle_test.go proves the users-create hook does not auto-provision

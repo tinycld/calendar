@@ -7,7 +7,7 @@ require (
 	github.com/emersion/go-webdav v0.7.0
 	github.com/getsentry/sentry-go v0.44.1
 	github.com/google/uuid v1.6.0
-	github.com/pocketbase/pocketbase v0.40.4
+	ganigeorgiev.com/pocketbase/pocketbase v0.40.4
 	github.com/teambition/rrule-go v1.8.2
 	tinycld.org/core v0.0.0
 )
