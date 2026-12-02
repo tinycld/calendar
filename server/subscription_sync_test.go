@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/emersion/go-ical"
-	"github.com/pocketbase/pocketbase/core"
 )
 
 // These tests drive applyFeed — the seam between fetching a subscription feed

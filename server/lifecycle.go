@@ -3,7 +3,7 @@ package calendar
 import (
 	"fmt"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // handleUserCreated auto-creates a personal calendar for a new user.

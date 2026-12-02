@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/emersion/go-ical"
-	"github.com/pocketbase/pocketbase/core"
 	"github.com/teambition/rrule-go"
 	"tinycld.org/core/caldav"
 	"tinycld.org/core/notify"
