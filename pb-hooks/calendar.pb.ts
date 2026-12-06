@@ -36,7 +36,7 @@ onRecordCreate((e) => {
 }, 'calendar_events')
 
 // Example CalDAV interception, commented out. Uncomment and edit to make
-// /caldav enforce something the schema cannot express.
+// the /calendar CalDAV endpoint enforce something the schema cannot express.
 //
 // caldavHook({
 //     // Refuse writes to a frozen calendar. A thrown error rejects the PUT.
@@ -52,10 +52,7 @@ onRecordCreate((e) => {
 //     },
 // })
 
-// NOTE: this file used to carry an interim owner-membership bootstrap
-// (duplicating server/register.go's Go hook) because serve-org once linked no
-// feature Go. Calendar's Go now runs in tenants too (RegisterTenant, via the
-// router's pinned menu — hosting/docs/SCOPE-tenant-feature-go.md), so the
-// Go hook covers both compositions and the TS duplicate was deleted rather
-// than left to drift. See registerOwnerMembershipBootstrap in
-// server/register.go.
+// NOTE: this file used to carry an interim owner-membership bootstrap that
+// duplicated server/register.go's Go hook. The Go hook now runs wherever
+// Register runs, so the TS duplicate was deleted rather than left to drift.
+// See registerOwnerMembershipBootstrap in server/register.go.

@@ -22,8 +22,8 @@ const manifest = {
     help: { directory: 'help' },
     server: { package: 'server', module: 'tinycld.org/packages/calendar' },
     // Contributes the `tinycld calendar` command group. Its OAuth scopes are
-    // registered by server/oauth_scopes.go: read for agenda/list/events/show/
-    // export, write for add/rm/rsvp/import.
+    // declared in server/oauth_scopes.go and registered by server/register.go:
+    // read for agenda/list/events/show/export, write for add/rm/rsvp/import.
     cli: {
         package: 'cli',
         module: 'tinycld.org/packages/calendar/cli',

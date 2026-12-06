@@ -8,9 +8,8 @@ import type { CalendarSchema } from './types'
 // On its own that scopes personal rules to whoever created the event, which is
 // wrong for a shared calendar: a member should have their rules fire for
 // events a colleague added. server/automation.go registers an owner resolver
-// over calendar_members that supersedes this ownerField; the declaration keeps
-// it so the trigger still resolves an owner in a deployment where calendar's
-// Go isn't linked (a hosting tenant).
+// over calendar_members that supersedes this ownerField. The declaration is
+// kept as the fallback owner the engine uses when no resolver is registered.
 const automation = {
     triggers: [
         {
@@ -60,11 +59,11 @@ const automation = {
             fields: ['title', 'location', 'start', 'end', 'calendar'],
         },
         {
-            // Admin hygiene: a subscribed feed that stops syncing goes quiet
-            // rather than announcing itself, so the calendar silently drifts
-            // out of date. calendar_calendars carries no owner column at all,
-            // so this trigger CANNOT auto-detect and has no ownerField to
-            // declare — server/automation.go registers a calendar_members
+            // Admin hygiene: a subscribed feed that stops syncing only sends
+            // its owner a "Calendar sync failed" notification; this trigger
+            // lets a rule act on it too. calendar_calendars carries no owner
+            // column at all, so this trigger CANNOT auto-detect and has no
+            // ownerField to declare — server/automation.go registers a calendar_members
             // resolver for it. A Go filter gates it to a non-empty error, so
             // a successful sync clearing the field doesn't fire it.
             id: 'feed-sync-failed',
@@ -92,9 +91,9 @@ const automation = {
                 // record-op params that name a real column (catalog.go's
                 // resolveParam), so a native `type: 'relation'` renders a
                 // picker with no target — an empty, unusable menu. Left out
-                // entirely instead: the handler files the event on the rule
-                // owner's own calendar, which is what the recipes want and
-                // needs no input at all.
+                // entirely instead: the handler files the event on a calendar
+                // the rule owner owns, else on one where they are editor, which
+                // is what the recipes want and needs no input at all.
                 { key: 'title', type: 'text', label: 'Title' },
                 { key: 'description', type: 'text', label: 'Description' },
                 { key: 'starts_in_days', type: 'number', label: 'Starts in (days)' },

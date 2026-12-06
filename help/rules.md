@@ -6,8 +6,9 @@ order: 100
 ---
 
 Calendar takes part in [automation rules](help://core:rules) two ways: a rule
-can start when an event is added, and any rule can create an event as one of
-its actions.
+can start when an event is added, rescheduled, or removed, or when a
+subscribed feed fails to sync, and any rule can create an event as one of its
+actions.
 
 ## When an event is added
 
@@ -34,9 +35,9 @@ Both cover every event on a calendar you belong to, not only ones you created.
 ## When a subscribed feed stops working
 
 **A calendar feed fails to sync** fires when a subscribed calendar can't be
-fetched — the URL moved, access was revoked, the server is down. Without a rule
-this is silent: the calendar simply stops updating and quietly drifts out of
-date.
+fetched — the URL moved, access was revoked, the server is down. Without a rule,
+the calendar's owner gets only a "Calendar sync failed" notification; a rule
+lets you act on the failure too.
 
 It fires on the failure only, not when a feed recovers. Pair it with a
 notification if you rely on a subscribed calendar being current.
@@ -48,15 +49,17 @@ date, you say how far ahead it should start:
 
 - **Starts in (days)** — 0 for today, 1 for tomorrow, and so on.
 - **Duration (minutes)** — defaults to 30.
-- **All day** — anchors the event to the whole day rather than the current
-  time.
-- **Remind before (minutes)** — sends the usual event reminder.
+- **All day** — anchors the event to midnight UTC of that day rather than the
+  current time.
+- **Remind before (minutes)** — sends the usual event reminder. 0 or empty
+  sets no reminder.
 
 Title and description accept placeholders, so the event can describe whatever
-started the rule.
+started the rule. An empty title becomes "(untitled)".
 
-The event goes on the calendar you own. If you only belong to shared calendars,
-it goes on one of those.
+The event goes on a calendar you own. If you own none, it goes on a calendar
+where you are an editor. If you are only a viewer on every calendar, the rule
+run fails.
 
 ## The recipe this exists for
 

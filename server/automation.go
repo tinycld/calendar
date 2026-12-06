@@ -10,8 +10,9 @@ import (
 	"tinycld.org/core/automation"
 )
 
-// registerAutomation installs calendar's owner resolver and its one native
-// action. Called from registerShared before hooks load.
+// registerAutomation installs calendar's four owner resolvers, the
+// feed-sync-failed trigger filter, and its one native action. Called from
+// registerShared before hooks load.
 func registerAutomation() {
 	automation.RegisterOwnerResolver("calendar:event-added", eventOwnerResolver)
 	// Reschedules and removals belong to the same people the event does.
@@ -51,11 +52,12 @@ func calendarSyncFailed(app core.App, record *core.Record) bool {
 	return strings.TrimSpace(record.GetString("subscription_error")) != ""
 }
 
-// eventOwnerResolver maps a new calendar_events row to the users the event
-// belongs to: every member of its calendar.
+// eventOwnerResolver maps a calendar_events row to the users the event
+// belongs to: every member of its calendar. It serves event-added,
+// event-rescheduled and event-removed.
 //
-// The declaration carries ownerField: 'created_by' as a fallback for a
-// deployment where this Go isn't linked, but created_by alone is too narrow —
+// The declaration carries ownerField: 'created_by' as a fallback, but
+// created_by alone is too narrow —
 // it scopes personal rules to whoever happened to create the event, so a
 // colleague adding something to a shared calendar would never fire the other
 // members' rules. Membership is the honest answer to "whose event is this".

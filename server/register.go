@@ -26,11 +26,7 @@ import (
 var log = logging.ForPackage("calendar")
 
 // calDAVSource maps the calendar collections onto core's CalDAV server.
-//
-// This literal mirrors the manifest's `caldav` block, which is what a hosting
-// tenant serves: the router materializes the manifest block into the tenant's
-// runtime config and core mounts CalDAV from it, so the mount below is
-// host-only (see Register vs RegisterTenant). Keep the two in sync.
+// Register mounts it.
 //
 // There are no permission callbacks here on purpose. Authorization comes from
 // the calendar_calendars / calendar_events access rules the migrations ship,
@@ -237,9 +233,8 @@ func registerShared(app *pocketbase.PocketBase) {
 // (migration 1830000004) admits a membership only when the caller ALREADY owns
 // the calendar — which the very first membership on a new calendar cannot
 // satisfy — so something privileged has to write that first row. This hook is
-// it, in the single-org app and in a tenant alike (calendar's Go links into
-// tenants via RegisterTenant; the interim pb-hook that duplicated this while
-// tenants ran no feature Go has been deleted). Without it a calendar comes out
+// it, in every composition that calls Register (the interim pb-hook that
+// once duplicated it has been deleted). Without it a calendar comes out
 // with zero members: owned by nobody, manageable by nobody.
 //
 // Split out from registerShared so tenant-shaped tests can bind it in

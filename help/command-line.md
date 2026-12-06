@@ -95,7 +95,7 @@ is reported and skipped rather than failing the whole file. Importing needs
 editor or owner access — being able to read a calendar is not enough.
 
 To follow a calendar that someone else keeps updated, subscribe to its URL
-instead of importing once — in the app, use **Subscribe to calendar** at the
+instead of importing once — in the app, use **Subscribe to calendar** near the
 bottom of the calendar sidebar. To keep a desktop or phone client
 continuously in sync, use CalDAV — see
 [Connecting a calendar client](help://calendar:caldav).

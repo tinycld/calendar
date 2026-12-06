@@ -83,7 +83,7 @@ GNOME Calendar reads from Evolution's calendars, so they appear there automatica
 
 Events sync with their title, description, location, start/end times, all-day flag, recurrence rule, guests, reminder, and busy/visibility status. Calendar names and descriptions sync too.
 
-Membership and roles are **not** manageable over CalDAV — invite people and change roles in the web UI. Calendar color is client-side in most CalDAV clients and doesn't sync.
+Membership and roles are **not** manageable over CalDAV — invite people and change roles in the web UI. If you own a calendar, a color you set in a CalDAV client becomes your own color for that calendar in TinyCld; other members keep their own colors. If you are an editor or viewer, the client cannot change the color. Colors set in TinyCld do not show in CalDAV clients.
 
 ## Troubleshooting
 

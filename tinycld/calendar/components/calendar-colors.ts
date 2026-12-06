@@ -34,8 +34,9 @@ export const CALENDAR_COLOR_SWATCHES: readonly string[] = [
 const HEX = /^#[0-9a-fA-F]{6}$/
 
 // Normalises what a row actually holds into a renderable hex. Rows predating
-// the move to hex carry a palette name, and a CalDAV client may send 8-digit
-// #RRGGBBAA; both resolve to the default rather than rendering as nothing.
+// the move to hex carry a palette name, which resolves to the default rather
+// than rendering as nothing. An 8-digit #RRGGBBAA from a CalDAV client loses
+// its alpha.
 export function normalizeCalendarColor(color: string | undefined | null): string {
     if (!color) return DEFAULT_CALENDAR_COLOR
     const trimmed = color.trim()
