@@ -179,7 +179,7 @@ func calOwnerRows(t *testing.T, app core.App, calendarName string) (calendars in
 }
 
 func TestCalBatch_CreatorOwnsACalendarCreatedInABatch(t *testing.T) {
-	app, user, token := setupCalTenantWithHooks(t)
+	app, user, token := setupCalRulesWithHooks(t)
 	calEnableBatch(t, app)
 
 	body := `{"requests":[{"method":"POST","url":"/api/collections/calendar_calendars/records","body":{"name":"Batch Cal","color":"blue"}}]}`
@@ -198,7 +198,7 @@ func TestCalBatch_CreatorOwnsACalendarCreatedInABatch(t *testing.T) {
 // A calendar with no owner is manageable by nobody, so a create whose owner
 // membership cannot be saved must not leave the calendar behind.
 func TestCalCreate_FailsWhenTheOwnerMembershipCannotBeSaved(t *testing.T) {
-	app, _, token := setupCalTenantWithHooks(t)
+	app, _, token := setupCalRulesWithHooks(t)
 	app.OnRecordCreate("calendar_members").BindFunc(func(*core.RecordEvent) error {
 		return errors.New("membership refused by the test")
 	})

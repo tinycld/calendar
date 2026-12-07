@@ -17,7 +17,7 @@ import (
 // deliberately applies the SUPERSEDED permissive rule below — the shape that
 // shipped before 1830000004, and the one the guard was written to
 // field-scope. That is a fixture choice, not a mirror claim: shipped-rule
-// coverage lives in tenant_rules_authz_test.go (which also pins the ABSENCE
+// coverage lives in shipped_rules_authz_test.go (which also pins the ABSENCE
 // of the self-update clause) and member_share_rls_test.go, both reading the
 // real migrations via rlstest (P3-1/R4).
 //
@@ -36,7 +36,7 @@ import (
 // member row, and any member may update their OWN row. Shipped code no longer
 // carries the self clause; it is applied here so the guard has something to
 // field-scope. If the rule ever regresses to this shape in a migration,
-// tenant_rules_authz_test.go goes red — and this suite is what proves the
+// shipped_rules_authz_test.go goes red — and this suite is what proves the
 // second line still holds.
 const permissiveSelfUpdateRule = `(calendar.calendar_members_via_calendar.user ?= @request.auth.id && ` +
 	`calendar.calendar_members_via_calendar.role ?= "owner") || (user = @request.auth.id)`

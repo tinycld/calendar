@@ -14,6 +14,13 @@ interface CalendarUIState {
      * navigating away from and back to the calendar preserves j/k position.
      */
     scheduleFocusedIndex: number
+    /**
+     * Hides the Invitations pseudo-calendar (lib/invitations.ts). Kept apart
+     * from visibleIds, which feeds the calendar_events server filter, and
+     * inverted so invitations show with no init step.
+     */
+    hideInvitations: boolean
+    toggleInvitations: () => void
     openQuickCreate: (date: Date, hour: number) => void
     openEventDetail: (eventId: string, anchor?: PopoverAnchor) => void
     closePopover: () => void
@@ -27,6 +34,9 @@ export const useCalendarUIStore = create<CalendarUIState>(set => ({
     popover: { type: 'closed' },
     visibleIds: [],
     scheduleFocusedIndex: 0,
+    hideInvitations: false,
+
+    toggleInvitations: () => set(state => ({ hideInvitations: !state.hideInvitations })),
 
     openQuickCreate: (date, hour) => set({ popover: { type: 'quick-create', date, hour } }),
 

@@ -11,6 +11,7 @@ import {
     Text,
     View,
 } from 'react-native'
+import { canWriteCalendar } from '../hooks/useCalendarData'
 import { useCalendarMap } from '../hooks/useCalendarEvents'
 import { getTimeLabel, isToday } from '../hooks/useCalendarNavigation'
 import { type LayoutEvent, layoutTimedEvents } from '../layout'
@@ -168,13 +169,14 @@ export function TimeGrid({
                                     const cal = calendarMap.get(event.calendar)
                                     const colors = getCalendarColorResolved(cal?.color)
                                     // Recurring occurrences carry a synthetic id,
-                                    // subscribed calendars are read-only, and
+                                    // the user may not write a subscribed calendar,
+                                    // one they only view, or an invitation, and
                                     // contributed source events have no row to
                                     // reschedule — none can be dragged.
                                     const isOccurrence = !!parseEventId(event.id).occurrenceDate
                                     const dragDisabled =
                                         isOccurrence ||
-                                        !!cal?.subscription_url ||
+                                        !canWriteCalendar(cal) ||
                                         isSourceEventId(event.id)
                                     return (
                                         <EventBlock

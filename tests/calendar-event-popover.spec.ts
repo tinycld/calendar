@@ -3,18 +3,26 @@ import { login, navigateToPackage } from '@tinycld/core/e2e-helpers'
 
 // RN-Web mounts each time-grid block twice under the same testid, and one copy
 // measures 0×0. Click the copy that carries the real layout box.
-async function clickMeasurable(page: Page, locator: Locator) {
+//
+// The click goes through the locator, not through page.mouse at a measured
+// point: Playwright then scrolls the block into view, waits until it stops
+// moving, and checks that the block itself takes the press. A point measured
+// earlier went stale while the grid was still scrolling, and the press opened
+// whatever event had moved under it.
+async function clickMeasurable(locator: Locator) {
+    let measurable: Locator | undefined
     await expect(async () => {
         const count = await locator.count()
         for (let i = 0; i < count; i++) {
             const box = await locator.nth(i).boundingBox()
             if (box && box.width > 0 && box.height > 0) {
-                await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+                measurable = locator.nth(i)
                 return
             }
         }
         throw new Error('event block has no measurable box')
     }).toPass({ timeout: 10_000 })
+    await measurable?.click()
 }
 
 function localToday() {
@@ -28,32 +36,25 @@ function localToday() {
 
 async function createTodayEvent(page: Page, title: string) {
     const today = localToday()
-    // "+ Create" no-ops until the router has committed the calendar route, so
-    // the click is retried until the form is up (see calendar-drag.spec.ts).
-    await expect(async () => {
-        await page.getByText('+ Create', { exact: true }).click()
-        await expect(page.getByText('New Event')).toBeVisible({ timeout: 2_000 })
-    }).toPass({ timeout: 30_000 })
+    await page.getByText('+ Create', { exact: true }).click()
+    await expect(page.getByText('New Event')).toBeVisible()
     await page.getByPlaceholder('Event title').fill(title)
     await page.getByPlaceholder('YYYY-MM-DD').first().fill(today)
     await page.getByPlaceholder('YYYY-MM-DD').last().fill(today)
     await page.getByPlaceholder('HH:MM').first().fill('07:00')
     await page.getByPlaceholder('HH:MM').last().fill('08:00')
     await page.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByText('New Event')).toBeHidden({ timeout: 20_000 })
+    await expect(page.getByText('New Event')).toBeHidden()
 }
 
 async function openEventPopover(page: Page, title: string) {
     await navigateToPackage(page, 'calendar')
     const block = page.getByTestId(/^event-block-/).filter({ hasText: title })
-    await expect(async () => {
-        await page.getByRole('button', { name: 'Day', exact: true }).click()
-        await expect(block.first()).toBeAttached({ timeout: 3_000 })
-    }).toPass({ timeout: 30_000 })
-    await page.mouse.move(640, 400)
-    await page.mouse.wheel(0, -5000)
-    await page.mouse.wheel(0, 200)
-    await clickMeasurable(page, block)
+    const dayButton = page.getByRole('button', { name: 'Day', exact: true })
+    await dayButton.click()
+    // Wait for Day view itself: today's block is in Week view too.
+    await expect(dayButton).toHaveAttribute('aria-pressed', 'true')
+    await clickMeasurable(block)
     const popover = page.getByTestId('event-detail-popover')
     await expect(popover.getByText(title)).toBeVisible()
     return popover

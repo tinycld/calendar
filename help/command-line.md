@@ -75,6 +75,8 @@ tinycld calendar rsvp evt123 maybe
 
 Answers are `yes`, `no`, or `maybe`. You must already be on the event's guest
 list — the command replies to an invitation rather than adding you to one.
+In the app, the same answer is **Going?** on the event (see
+[Inviting guests and answering invitations](help://calendar:guests)).
 
 ## Moving calendars in and out
 

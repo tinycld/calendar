@@ -58,6 +58,9 @@ export const eventSchema = z
         busy_status: z.enum(['busy', 'free']),
         visibility: z.enum(['default', 'public', 'private']),
         reminderMinutes: z.number(),
+        // Each address was checked as it was added (guest-schema.ts); the
+        // answers live on the stored row, not in the form (lib/guests.ts).
+        guests: z.array(z.object({ email: z.string(), name: z.string() })),
     })
     .superRefine(checkEndNotBeforeStart, {
         // Run as soon as the date/time fields parse, so an empty title does

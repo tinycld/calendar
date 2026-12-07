@@ -65,7 +65,12 @@ export function CalendarMenu({
             {onConfirmOpen => (
                 <Menu
                     trigger={
-                        <Pressable className="p-1 rounded" hitSlop={8}>
+                        <Pressable
+                            className="p-1 rounded"
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Options for ${calendar?.name ?? 'calendar'}`}
+                        >
                             <MoreVertical size={14} color={mutedColor} />
                         </Pressable>
                     }

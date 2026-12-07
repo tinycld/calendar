@@ -8,10 +8,9 @@
 // write lands on the victim's, and the row's role: "owner" comes along — a
 // takeover of a calendar the caller holds no membership on.
 //
-// The Go field-guard blocks this in the single-tenant app, but a hosted tenant
-// runs no feature Go — the rule is the entire authorization (see
-// tenant_rules_authz_test.go), which is exactly the composition drift
-// FINDING-tenant-composition-gap.md documents. The pin belongs in the rule.
+// The Go field-guard blocks this where the package's Go runs, but where only
+// the rules run the rule is the entire authorization (see
+// shipped_rules_authz_test.go). The pin belongs in the rule.
 //
 // `@request.body.calendar:isset = false` keeps ordinary PATCHes (role, color)
 // working; `@request.body.calendar = calendar` admits clients that echo the

@@ -62,7 +62,11 @@ export interface CalendarEvents {
     updated: string
 }
 
-export type CalendarWithGroup = CalendarCalendars & { group: 'mine' | 'other' | 'subscribed' }
+export type CalendarWithGroup = CalendarCalendars & {
+    group: 'mine' | 'other' | 'subscribed'
+    /** The signed-in user's role; absent on a pseudo-calendar (sources, invitations). */
+    role?: CalendarMembers['role']
+}
 
 export type CalendarSchema = {
     calendar_calendars: {

@@ -39,7 +39,11 @@ async function expectOneVisibleEvent(page: Page, summary: string) {
 // focusDate and the event's start both use the browser's local day.
 async function openDayViewFor(page: Page, eventStart: Date) {
     await navigateToPackage(page, 'calendar')
-    await page.getByRole('button', { name: 'Day', exact: true }).click()
+    const dayButton = page.getByRole('button', { name: 'Day', exact: true })
+    await dayButton.click()
+    // "Next" steps by the current view: pressed before Day view lands, it
+    // would move a week.
+    await expect(dayButton).toHaveAttribute('aria-pressed', 'true')
 
     const today = new Date()
     const isSameLocalDay =

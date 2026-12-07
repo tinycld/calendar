@@ -19,11 +19,13 @@ CalDAV is a standard for syncing calendars. Once you connect a CalDAV client to 
 | Setting | Value |
 |---|---|
 | **Server** | `{{server-host}}` |
-| **Endpoint URL** (clients that ask for one) | `https://{{server-host}}/calendar/` |
+| **Endpoint URL** (clients that ask for one) | `https://{{server-host}}/dav/calendar/` |
 | **Username** | your TinyCld username |
 | **Password** | your TinyCld password, or an [app password](help://core:security-app-passwords) if two-step verification is on |
 
-The server is your TinyCld web address — the hostname in your browser's address bar, shown above. Most clients auto-discover the rest via `/.well-known/caldav`; your calendars live under `/calendar/u/cal/`.
+The server is your TinyCld web address — the hostname in your browser's address bar, shown above. Most clients auto-discover the rest via `/.well-known/caldav`; your calendars live under `/dav/calendar/u/cal/`.
+
+If you connected a client before, with the address `https://{{server-host}}/calendar/`, you do not need to change it: that address still works.
 
 ## Connecting Apple Calendar (macOS)
 
@@ -53,7 +55,7 @@ DAVx5 is the standard third-party CalDAV/CardDAV client for Android.
 
 1. Open **DAVx5** and tap **+ Add account**.
 2. Choose **Login with URL and user name**.
-3. Base URL: `https://{{server-host}}/calendar/`.
+3. Base URL: `https://{{server-host}}/dav/calendar/`.
 4. User name: your TinyCld username.
 5. Password: your TinyCld password.
 6. Tap **Login**, then **Create account**.
@@ -65,7 +67,7 @@ DAVx5 exposes them to Android's system calendar; any calendar app picks them up.
 
 1. **Calendar → New Calendar → On the Network**.
 2. Username: your TinyCld username.
-3. Location: `https://{{server-host}}/calendar/`.
+3. Location: `https://{{server-host}}/dav/calendar/`.
 4. Click **Find Calendars**, enter your password when prompted.
 5. Tick the calendars to subscribe to, then **Subscribe**.
 
@@ -73,7 +75,7 @@ DAVx5 exposes them to Android's system calendar; any calendar app picks them up.
 
 1. Open **Evolution** (or **GNOME Online Accounts** in Settings).
 2. **Edit → Accounts → Add → CalDAV**.
-3. URL: `https://{{server-host}}/calendar/`.
+3. URL: `https://{{server-host}}/dav/calendar/`.
 4. Username: your TinyCld username.
 5. Click **Find** to discover the calendars, then check the ones you want.
 
@@ -83,12 +85,16 @@ GNOME Calendar reads from Evolution's calendars, so they appear there automatica
 
 Events sync with their title, description, location, start/end times, all-day flag, recurrence rule, guests, reminder, and busy/visibility status. Calendar names and descriptions sync too.
 
-Membership and roles are **not** manageable over CalDAV — invite people and change roles in the web UI. If you own a calendar, a color you set in a CalDAV client becomes your own color for that calendar in TinyCld; other members keep their own colors. If you are an editor or viewer, the client cannot change the color. Colors set in TinyCld do not show in CalDAV clients.
+A **private** event syncs in full only to the person who created it, to the calendar's owners and editors, and to the people invited to it. Other members get only the time, titled "Busy" — the same as in the web app. A search, filter, or sort order does not show them the hidden details either.
+
+If you are invited to an event on a calendar you are not a member of, your client shows it in a read-only calendar named **Invitations**. Answer the invitation in the TinyCld app; the client cannot change events in that calendar.
+
+Membership and roles are **not** manageable over CalDAV — invite people and change roles in the web UI. A color you set in a CalDAV client becomes your own color for that calendar in TinyCld, whatever your role; other members keep their own colors. Your client shows your own color, or the calendar's color if you have not picked one. Only an owner can rename a calendar from a client.
 
 ## Troubleshooting
 
 - **Auth failed** — use your TinyCld sign-in credentials (username, and your regular password). There is no separate "CalDAV password". With two-step verification on, use an [app password](help://core:security-app-passwords).
-- **Client can't find the account** — enter the server as `{{server-host}}` with no path and let the client auto-discover, or give the full endpoint `https://{{server-host}}/calendar/` in clients that want a URL.
+- **Client can't find the account** — enter the server as `{{server-host}}` with no path and let the client auto-discover, or give the full endpoint `https://{{server-host}}/dav/calendar/` in clients that want a URL.
 - **Edits are refused on one calendar** — check your role there: viewers can read but not write. A deployment can also [restrict CalDAV writes with a server-side hook](help://calendar:caldav-hooks).
 
 ## See also

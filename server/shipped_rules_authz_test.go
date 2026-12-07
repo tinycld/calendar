@@ -11,22 +11,23 @@ import (
 	"tinycld.org/core/rlstest"
 )
 
-// tenant_rules_authz_test.go asserts calendar's authorization THE WAY A HOSTED
-// TENANT SEES IT: the shipped collection rules, evaluated by PocketBase, with
-// no feature Go hooks bound at all.
+// shipped_rules_authz_test.go asserts calendar's authorization BY THE RULES
+// ALONE: the shipped collection rules, evaluated by PocketBase, with no
+// feature Go hooks bound at all.
 //
 // That distinction is the whole point. calendar_members' owner check lived
 // only in a Go hook (register.go), and every existing test binds that hook —
-// so the suite proved the single-tenant app was safe and said nothing about a
-// tenant, where no feature Go runs and the rule is the entire authorization.
-// Under the pre-1830000004 rule (`@request.auth.id != ""`) a tenant user could
-// POST themselves an owner membership on anyone's calendar.
+// so the suite proved the app with its Go hooks was safe and said nothing
+// about a server where no feature Go runs and the rule is the entire
+// authorization. Under the pre-1830000004 rule (`@request.auth.id != ""`) any
+// signed-in user could POST themselves an owner membership on anyone's
+// calendar.
 //
 // Nothing here calls Register() or registerCalendarMemberAuthz. If a test in
 // this file starts passing only because a hook was bound, it has stopped
 // testing what it is named for.
 
-type calTenantEnv struct {
+type calRulesEnv struct {
 	app *tests.TestApp
 
 	calendar *core.Record
@@ -67,10 +68,10 @@ func addCoreUserFields(app core.App) error {
 	return nil
 }
 
-// setupCalTenantApp installs calendar's SHIPPED rules from its real
+// setupCalRulesApp installs calendar's SHIPPED rules from its real
 // pb-migrations (calMigrated), then seeds one calendar with an owner and a
 // viewer, plus an unrelated signed-in user.
-func setupCalTenantApp(t *testing.T) *calTenantEnv {
+func setupCalRulesApp(t *testing.T) *calRulesEnv {
 	t.Helper()
 	app := calMigrated.NewApp(t)
 
@@ -81,7 +82,7 @@ func setupCalTenantApp(t *testing.T) *calTenantEnv {
 	calAuthzMember(t, app, cal, owner, "owner")
 	calAuthzMember(t, app, cal, member, "viewer")
 
-	return &calTenantEnv{
+	return &calRulesEnv{
 		app: app, calendar: cal,
 		owner: owner, member: member, outsider: outsider,
 		ownerToken:    calAuthzToken(t, owner),
@@ -92,9 +93,9 @@ func setupCalTenantApp(t *testing.T) *calTenantEnv {
 
 // THE TAKEOVER. A signed-in user who owns nothing grants themselves ownership
 // of someone else's calendar. With the pre-1830000004 rule and no Go hooks —
-// i.e. in a tenant — this succeeded.
-func TestCalTenantRules_OutsiderCannotSelfGrantOwnership(t *testing.T) {
-	env := setupCalTenantApp(t)
+// i.e. under the rules alone — this succeeded.
+func TestCalShippedRules_OutsiderCannotSelfGrantOwnership(t *testing.T) {
+	env := setupCalRulesApp(t)
 
 	(&tests.ApiScenario{
 		Method: http.MethodPost,
@@ -114,8 +115,8 @@ func TestCalTenantRules_OutsiderCannotSelfGrantOwnership(t *testing.T) {
 // An existing VIEWER on the calendar must not be able to add themselves a
 // second, higher membership either — being inside the calendar is not
 // ownership.
-func TestCalTenantRules_ViewerCannotAddOwnerMembership(t *testing.T) {
-	env := setupCalTenantApp(t)
+func TestCalShippedRules_ViewerCannotAddOwnerMembership(t *testing.T) {
+	env := setupCalRulesApp(t)
 
 	(&tests.ApiScenario{
 		Method: http.MethodPost,
@@ -139,9 +140,9 @@ func TestCalTenantRules_ViewerCannotAddOwnerMembership(t *testing.T) {
 // The row created is the owner's OWN membership on a second calendar they
 // already own. That is the only self-service shape the restored rule admits
 // (`user = @request.auth.id`); adding OTHER people is what the invite flow's
-// Go path does, and a tenant does that through a superuser context.
-func TestCalTenantRules_OwnerCanAddMembership(t *testing.T) {
-	env := setupCalTenantApp(t)
+// Go path does, through a superuser context.
+func TestCalShippedRules_OwnerCanAddMembership(t *testing.T) {
+	env := setupCalRulesApp(t)
 
 	// A calendar the owner owns, via a membership on a DIFFERENT row than the
 	// one being created — the unique (calendar, user) index means the create
@@ -152,7 +153,7 @@ func TestCalTenantRules_OwnerCanAddMembership(t *testing.T) {
 	// So: a third calendar, owned by our owner, where the NEW row is for a
 	// user who has no membership there yet — themselves is not possible
 	// (they'd need an owner row there first, which is the row we'd be
-	// duplicating), so this asserts the shape a tenant actually performs:
+	// duplicating), so this asserts the shape the server actually performs:
 	// the owner of `second` granting on `second` to a user who is not yet a
 	// member. The rule requires `user = @request.auth.id`, so the grantee is
 	// the caller and the calendar must be one where they already hold owner —
@@ -165,7 +166,7 @@ func TestCalTenantRules_OwnerCanAddMembership(t *testing.T) {
 	// sees... nothing. That cannot work, and it is the real constraint:
 	// bootstrapping the FIRST owner membership can never satisfy an
 	// owner-check rule. The app creates it in a Go hook on calendar create,
-	// running as the creating user; a tenant does it the same way.
+	// running as the creating user; every build does it the same way.
 	//
 	// So the positive control is the second membership on a calendar the
 	// caller already owns: a role change for an existing member.
@@ -190,9 +191,9 @@ func TestCalTenantRules_OwnerCanAddMembership(t *testing.T) {
 
 // Self-promotion via UPDATE: the same takeover through the other verb. A
 // viewer PATCHing their own row to role=owner was blocked only by the Go
-// hook's field-scoped check, which a tenant does not run.
-func TestCalTenantRules_ViewerCannotSelfPromoteByUpdate(t *testing.T) {
-	env := setupCalTenantApp(t)
+// hook's field-scoped check, which the rules alone do not run.
+func TestCalShippedRules_ViewerCannotSelfPromoteByUpdate(t *testing.T) {
+	env := setupCalRulesApp(t)
 
 	memberRow, err := env.app.FindFirstRecordByFilter("calendar_members",
 		"user = {:u}", map[string]any{"u": env.member.Id})
@@ -225,8 +226,8 @@ func TestCalTenantRules_ViewerCannotSelfPromoteByUpdate(t *testing.T) {
 
 // Repointing: moving your own membership row onto a calendar you have nothing
 // to do with. Same rule, same reason.
-func TestCalTenantRules_ViewerCannotRepointMembership(t *testing.T) {
-	env := setupCalTenantApp(t)
+func TestCalShippedRules_ViewerCannotRepointMembership(t *testing.T) {
+	env := setupCalRulesApp(t)
 
 	target := calAuthzCalendar(t, env.app, "Someone Else's Cal")
 	memberRow, err := env.app.FindFirstRecordByFilter("calendar_members",
@@ -258,8 +259,8 @@ func TestCalTenantRules_ViewerCannotRepointMembership(t *testing.T) {
 
 // The owner's counterpart to the two above: owners must still be able to
 // change a member's role, or the rule has over-corrected into unusable.
-func TestCalTenantRules_OwnerCanChangeMemberRole(t *testing.T) {
-	env := setupCalTenantApp(t)
+func TestCalShippedRules_OwnerCanChangeMemberRole(t *testing.T) {
+	env := setupCalRulesApp(t)
 
 	memberRow, err := env.app.FindFirstRecordByFilter("calendar_members",
 		"user = {:u}", map[string]any{"u": env.member.Id})
@@ -282,8 +283,8 @@ func TestCalTenantRules_OwnerCanChangeMemberRole(t *testing.T) {
 // P1-4: no calendar rule carried the disabled clause, so a suspended user kept
 // full REST access to every calendar and event shared with them. The Go gate
 // does not run for /api/collections/*.
-func TestCalTenantRules_DisabledMemberCannotListCalendars(t *testing.T) {
-	env := setupCalTenantApp(t)
+func TestCalShippedRules_DisabledMemberCannotListCalendars(t *testing.T) {
+	env := setupCalRulesApp(t)
 	suspendUser(t, env.app, env.member)
 
 	(&tests.ApiScenario{
@@ -298,9 +299,9 @@ func TestCalTenantRules_DisabledMemberCannotListCalendars(t *testing.T) {
 	}).Test(t)
 }
 
-func TestCalTenantRules_DisabledMemberCannotListEvents(t *testing.T) {
-	env := setupCalTenantApp(t)
-	seedTenantEvent(t, env)
+func TestCalShippedRules_DisabledMemberCannotListEvents(t *testing.T) {
+	env := setupCalRulesApp(t)
+	seedRulesEvent(t, env)
 	suspendUser(t, env.app, env.member)
 
 	(&tests.ApiScenario{
@@ -316,9 +317,9 @@ func TestCalTenantRules_DisabledMemberCannotListEvents(t *testing.T) {
 }
 
 // The positive control for both: an enabled member still sees them.
-func TestCalTenantRules_EnabledMemberCanListEvents(t *testing.T) {
-	env := setupCalTenantApp(t)
-	seedTenantEvent(t, env)
+func TestCalShippedRules_EnabledMemberCanListEvents(t *testing.T) {
+	env := setupCalRulesApp(t)
+	seedRulesEvent(t, env)
 
 	(&tests.ApiScenario{
 		Method:                http.MethodGet,
@@ -333,15 +334,15 @@ func TestCalTenantRules_EnabledMemberCanListEvents(t *testing.T) {
 
 // Names the clauses each shipped rule must carry, so a later migration that
 // restates a rule and drops one reports which went missing.
-func TestCalTenantRules_ShippedRulesCarryTheirGuards(t *testing.T) {
-	env := setupCalTenantApp(t)
+func TestCalShippedRules_ShippedRulesCarryTheirGuards(t *testing.T) {
+	env := setupCalRulesApp(t)
 
 	for _, col := range []string{"calendar_calendars", "calendar_members", "calendar_events"} {
 		for _, kind := range []string{"list", "view", "create", "update", "delete"} {
 			rlstest.RequireRuleContains(t, env.app, col, kind, `@request.auth.disabled != true`)
 		}
 	}
-	// The owner check that a tenant depends on, named explicitly.
+	// The owner check that the rules alone depend on, named explicitly.
 	rlstest.RequireRuleContains(t, env.app, "calendar_members", "create",
 		`calendar.calendar_members_via_calendar.role ?= "owner"`)
 	rlstest.RequireRuleContains(t, env.app, "calendar_members", "update",
@@ -373,7 +374,7 @@ func suspendUser(t *testing.T, app core.App, user *core.Record) {
 	}
 }
 
-func seedTenantEvent(t *testing.T, env *calTenantEnv) {
+func seedRulesEvent(t *testing.T, env *calRulesEnv) {
 	t.Helper()
 	col, err := env.app.FindCollectionByNameOrId("calendar_events")
 	if err != nil {
@@ -384,7 +385,7 @@ func seedTenantEvent(t *testing.T, env *calTenantEnv) {
 	r.Set("title", "SECRET-EVENT-TITLE")
 	r.Set("start", "2026-01-01 10:00:00.000Z")
 	r.Set("end", "2026-01-01 11:00:00.000Z")
-	r.Set("ical_uid", "urn:uuid:tenant-test-event")
+	r.Set("ical_uid", "urn:uuid:rules-test-event")
 	r.Set("created_by", env.owner.Id)
 	r.Set("busy_status", "busy")
 	r.Set("visibility", "default")

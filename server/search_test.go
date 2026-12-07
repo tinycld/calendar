@@ -47,6 +47,7 @@ func setupEventSearchApp(t *testing.T) *tests.TestApp {
 	members.Fields.Add(&core.RelationField{
 		Name: "user", Required: true, CollectionId: users.Id, MaxSelect: 1,
 	})
+	members.Fields.Add(&core.TextField{Name: "role"})
 	if err := app.Save(members); err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +60,15 @@ func setupEventSearchApp(t *testing.T) *tests.TestApp {
 	events.Fields.Add(&core.TextField{Name: "description"})
 	events.Fields.Add(&core.TextField{Name: "location"})
 	events.Fields.Add(&core.TextField{Name: "start"})
+	events.Fields.Add(&core.TextField{Name: "visibility"})
+	events.Fields.Add(&core.TextField{Name: "created_by"})
 	if err := app.Save(events); err != nil {
+		t.Fatal(err)
+	}
+
+	guests := core.NewBaseCollection(guestsCollection)
+	guests.Fields.Add(&core.TextField{Name: "event"}, &core.TextField{Name: "email"})
+	if err := app.Save(guests); err != nil {
 		t.Fatal(err)
 	}
 

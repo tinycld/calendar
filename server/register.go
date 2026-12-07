@@ -3,14 +3,10 @@ package calendar
 import (
 	"context"
 	"fmt"
-	"net/http"
-	"regexp"
-	"strings"
 
 	"ganigeorgiev.com/pocketbase/pocketbase"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
-	"github.com/emersion/go-webdav"
 	"github.com/getsentry/sentry-go"
 	"tinycld.org/core/audit"
 	"tinycld.org/core/background"
@@ -34,24 +30,41 @@ var log = logging.ForPackage("calendar")
 // REST API, the web UI, and this protocol path.
 var calDAVSource = caldav.Source{
 	Slug: "calendar",
-	// /calendar, not /caldav: this is the path someone types when adding the
-	// account by hand, and clients that auto-discover reach it through
-	// /.well-known/caldav either way. It shadows the SPA catch-all here — a
-	// literal route wins — which is safe because the app's own route is
-	// /a/calendar.
-	Prefix:             "/calendar",
+	// Under the reserved /dav namespace, as every DAV source mounts
+	// (docs/packages.md), so the mount never shadows an app route. Clients
+	// that auto-discover reach it through /.well-known/caldav.
+	Prefix: "/dav/calendar",
+	// The tree mounted at /calendar before it moved. Clients set up then
+	// keep syncing there; it is served as a full alias, not a redirect,
+	// because DAV clients do not reliably follow a redirect on PROPFIND,
+	// REPORT or PUT.
+	Aliases:            []string{"/calendar"},
 	CalendarCollection: "calendar_calendars",
 	EventCollection:    "calendar_events",
+	// An invited guest who is not a member of the event's calendar finds the
+	// event in one read-only "Invitations" calendar, as the web app groups
+	// them. Answering stays in the app (POST /api/calendar/events/{id}/rsvp).
+	Invitations: &caldav.InvitationsMap{
+		Name:       "Invitations",
+		Collection: guestsCollection,
+		Event:      "event",
+		Email:      "email",
+	},
 	Calendar: caldav.CalendarMap{
 		Name:        "name",
 		Description: "description",
 		Color:       "color",
+		// A calendar's colour is per-member: each person picks their own for
+		// a shared calendar, and the calendar's own colour is only the
+		// fallback for someone who has not. Any member, viewers included, may
+		// set their own over CalDAV, and reads return the caller's own.
+		MemberColor: &caldav.MemberColorMap{
+			Collection: "calendar_members",
+			Calendar:   "calendar",
+			User:       "user",
+			Color:      "color",
+		},
 	},
-	// A calendar's colour is per-member: each person picks their own for a
-	// shared calendar, and the calendar's own colour is only the fallback for
-	// someone who has not. Core maps fields on the calendar row and cannot
-	// name calendar_members, so the write lands here.
-	UpdateCalendar: updateCalendarProps,
 	Event: caldav.EventMap{
 		Calendar:    "calendar",
 		UID:         "ical_uid",
@@ -62,13 +75,17 @@ var calDAVSource = caldav.Source{
 		Start:       "start",
 		End:         "end",
 		AllDay:      "all_day",
-		Recurrence:  "recurrence",
-		Guests:      "guests",
-		Reminder:    "reminder",
-		BusyStatus:  "busy_status",
-		Visibility:  "visibility",
-		Updated:     "updated",
-		Created:     "created",
+		// The app stores an all-day event's LAST day as `end` (a one-day
+		// event starts and ends on the same date); iCalendar's DTEND is the
+		// day after. The codec converts at the boundary, both ways.
+		AllDayEndInclusive: true,
+		Recurrence:         "recurrence",
+		Guests:             "guests",
+		Reminder:           "reminder",
+		BusyStatus:         "busy_status",
+		Visibility:         "visibility",
+		Updated:            "updated",
+		Created:            "created",
 		// busy_status and visibility are required selects with no schema
 		// default, and a minimal VEVENT carries neither TRANSP nor CLASS — so
 		// without these a client PUT is rejected with "cannot be blank".
@@ -92,9 +109,9 @@ var calDAVSource = caldav.Source{
 }
 
 // Register composes the calendar server — the package's single entry point,
-// called by the generator's package_extensions.go in BOTH the single-org app
-// and a hosting tenant. The CalDAV mount runs in both: a per-org tenant
-// build links exactly the org's features, so the artifact is the gate.
+// called by the generator's package_extensions.go in every server build that
+// links this package. The CalDAV mount runs wherever it is linked: a build
+// links exactly the org's features, so the artifact is the gate.
 // Registered outside OnServe because caldav.Register binds its own OnServe
 // handler, and the caldavHook TS binding must exist before jsvm runs the hook
 // files (jsvm executes them synchronously, so a later registration dies at
@@ -109,7 +126,7 @@ func Register(app *pocketbase.PocketBase) {
 	}
 }
 
-// registerShared is the single source of truth for what BOTH compositions run:
+// registerShared is the single source of truth for what every build runs:
 // record hooks, request-scoped authorization, endpoints, audit/quota/notify
 // registrations, and the per-org background schedulers.
 func registerShared(app *pocketbase.PocketBase) {
@@ -142,9 +159,7 @@ func registerShared(app *pocketbase.PocketBase) {
 	audit.RegisterCollection(app, "calendar_calendars", &audit.CollectionConfig{
 		ExtractLabel: audit.LabelFromField("name"),
 	})
-	audit.RegisterCollection(app, "calendar_events", &audit.CollectionConfig{
-		ExtractLabel: audit.LabelFromField("title"),
-	})
+	audit.RegisterCollection(app, "calendar_events", eventAuditConfig())
 	audit.RegisterCollection(app, "calendar_members", &audit.CollectionConfig{})
 
 	// Auto-create a personal calendar for every new user. Single-org: the
@@ -216,6 +231,18 @@ func registerShared(app *pocketbase.PocketBase) {
 
 	bindICalUIDHook(app)
 
+	// A private event's details reach only its creator, the calendar's owners
+	// and editors, and its invited guests, on every path that serves the
+	// record (privacy.go).
+	registerPrivateEventMasking(app)
+
+	// Invited guests: the address mirror the read rules match on, the
+	// notification when someone is added, and the route a guest answers
+	// through (guests.go, rsvp.go).
+	registerGuestSync(app)
+	registerGuestInviteNotification(app)
+	registerRSVPEndpoint(app)
+
 	// The iCalendar file endpoints backing the CLI's export/import. Raw routes,
 	// so they carry their own authorization — see ics_endpoints.go.
 	registerICSEndpoints(app)
@@ -223,8 +250,8 @@ func registerShared(app *pocketbase.PocketBase) {
 	registerRecurrenceUntilHooks(app)
 
 	// FTS index-sync plus calendar's contribution to the federated
-	// /api/search. In registerShared so a hosted tenant indexes and searches
-	// identically to the single-org app.
+	// /api/search. In registerShared so every build that links this package
+	// indexes and searches the same way.
 	registerSearch(app)
 }
 
@@ -237,7 +264,7 @@ func registerShared(app *pocketbase.PocketBase) {
 // once duplicated it has been deleted). Without it a calendar comes out
 // with zero members: owned by nobody, manageable by nobody.
 //
-// Split out from registerShared so tenant-shaped tests can bind it in
+// Split out from registerShared so rules-plus-hooks tests can bind it in
 // isolation (same rationale as registerCalendarMemberAuthz). Takes core.App so
 // a tests.TestApp can bind it directly.
 //
@@ -444,7 +471,7 @@ func notifyCalendarInvite(app core.App, memberRecord *core.Record) {
 		Package: "calendar",
 		Title:   fmt.Sprintf("You were added to calendar: %s", calendar.GetString("name")),
 		Body:    fmt.Sprintf("You now have %s access", role),
-		URL:     "/calendar",
+		URL:     calendarURL(),
 	})
 }
 
@@ -514,71 +541,6 @@ func guardLastOwner(app core.App, calendarID, excludeMemberID string) error {
 	}
 	return nil
 }
-
-// updateCalendarProps writes the PROPPATCH properties core cannot place on the
-// calendar row itself. Today that is the colour, which lives on the caller's
-// own calendar_members row rather than the calendar: each member picks their
-// own colour for a shared calendar, so writing the calendar's would recolour
-// it for everybody it is shared with.
-//
-// Wired into calDAVSource.UpdateCalendar. Core has already resolved and
-// authorized the calendar.
-func updateCalendarProps(
-	ctx context.Context,
-	app core.App,
-	user *core.Record,
-	calendar *core.Record,
-	update caldav.CalendarUpdate,
-) error {
-	if update.Color == nil {
-		return nil
-	}
-
-	color, err := normalizeHexColor(*update.Color)
-	if err != nil {
-		return err
-	}
-
-	members, err := app.FindRecordsByFilter(
-		"calendar_members",
-		"calendar = {:calId} && user = {:userId}",
-		"", 1, 0,
-		map[string]any{"calId": calendar.Id, "userId": user.Id},
-	)
-	if err != nil {
-		return err
-	}
-	if len(members) == 0 {
-		// Reachable only if a rule granted access without a membership; there
-		// is nowhere to store a personal colour, so say so rather than
-		// reporting a write that did not happen.
-		return fmt.Errorf("no membership to carry a colour")
-	}
-
-	members[0].Set("color", color)
-	return app.Save(members[0])
-}
-
-// normalizeHexColor accepts what a CalDAV client sends for calendar-color and
-// returns what the schema stores. macOS Calendar sends #RRGGBBAA; the alpha has
-// nowhere to live, so it is dropped rather than stored and silently ignored.
-func normalizeHexColor(raw string) (string, error) {
-	v := strings.TrimSpace(raw)
-	if v == "" {
-		// An empty value is a removal: fall back to the calendar's colour.
-		return "", nil
-	}
-	if len(v) == 9 {
-		v = v[:7]
-	}
-	if !hexColorRe.MatchString(v) {
-		return "", webdav.NewHTTPError(http.StatusConflict,
-			fmt.Errorf("calendar-color must be #RRGGBB or #RRGGBBAA"))
-	}
-	return strings.ToLower(v), nil
-}
-
-var hexColorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 // defaultCalendarColor is the colour a new calendar starts with. It must match
 // DEFAULT_CALENDAR_COLOR in components/calendar-colors.ts and the default in

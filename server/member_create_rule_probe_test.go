@@ -22,8 +22,8 @@ import (
 // evaluated inconsistently — a non-superuser POST 400'd even when the caller
 // genuinely was an owner. The owner check moved into a Go hook instead.
 //
-// That is fine for the single-tenant app, where the Go always runs. It is not
-// fine for a hosted tenant, which runs no feature Go at all: there, the rule
+// That is fine wherever the package's Go runs. It is not fine for a server
+// that runs the rules without the package's Go: there, the rule
 // IS the authorization, and `@request.auth.id != ""` means any signed-in user
 // can POST {calendar: <any id>, user: <self>, role: "owner"} and take over any
 // calendar in the deployment — including over its CalDAV.
@@ -31,8 +31,8 @@ import (
 // The tree now runs a v0.39.8 fork. So: does the original rule work today?
 //
 // If TestMemberCreateRule_OwnerCanCreateUnderBackRelationRule passes, the
-// blocker is gone and the tenant-safe fix is to restore the rule.
-// If it fails, a tenant-safe calendar needs a schema change (e.g. a
+// blocker is gone and the rules-only fix is to restore the rule.
+// If it fails, a calendar safe under the rules alone needs a schema change (e.g. a
 // denormalized owner column a hook maintains and the rule compares directly),
 // which is a different size of job — and this test is where that is
 // discovered rather than assumed.
@@ -52,7 +52,7 @@ const calMembersOwnerCreateRule = `calendar.calendar_members_via_calendar.user ?
 // setupMemberCreateRuleApp builds calendars + members with the ORIGINAL
 // owner-check createRule, one calendar owner, and one unrelated signed-in
 // user. No Go hooks are bound: this measures the rule engine alone, which is
-// exactly what a tenant runs.
+// exactly what runs when no feature Go is linked.
 func setupMemberCreateRuleApp(t *testing.T) (*tests.TestApp, *core.Record, *core.Record, string, string) {
 	t.Helper()
 	app, err := tests.NewTestApp()
@@ -149,7 +149,7 @@ func TestMemberCreateRule_OwnerCanCreateUnderBackRelationRule(t *testing.T) {
 // The deny half, and the whole reason the rule matters: a signed-in user who
 // owns nothing must not be able to grant themselves ownership of someone
 // else's calendar. Under the shipped `@request.auth.id != ""` rule, with no
-// feature Go running, this SUCCEEDS — which is the tenant takeover.
+// feature Go running, this SUCCEEDS — which is the takeover.
 func TestMemberCreateRule_OutsiderCannotSelfGrantOwnership(t *testing.T) {
 	app, cal, outsider, _, outsiderToken := setupMemberCreateRuleApp(t)
 

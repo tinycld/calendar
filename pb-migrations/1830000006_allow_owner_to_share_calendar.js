@@ -3,7 +3,7 @@
 // calendar_members.createRule.
 //
 // 1830000004 moved member authorization out of Go and into rules (correct, and
-// required for tenants — see that file's header). But it conjoined the
+// required where the rules run without the Go — see that file's header). But it conjoined the
 // owner check with `user = @request.auth.id`, which reads as "the row's user
 // must be the caller". That makes the ONLY creatable membership your own, so
 // an owner adding a teammate — the entire sharing feature, and what

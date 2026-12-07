@@ -53,9 +53,16 @@ export function useCalendarView(): CalendarViewState {
     const viewMode = parseViewMode(view)
     const focusDate = useMemo(() => parseDate(date), [date])
 
+    // `dismissTo`, not `push`: a push (or navigate, which pushes here) put a
+    // new calendar screen on the stack for every view or date change and left
+    // the old one frozen under it. Every calendar screen reads the view and
+    // date from the global URL, so the hidden ones rendered the same view and
+    // each event was in the page once per screen. dismissTo moves the
+    // calendar screen already in the stack to the new view and date, closing
+    // an editor or settings screen above it as the push used to leave it.
     const navigate = useCallback(
         (newView: ViewMode, newDate: Date) => {
-            router.push(orgHref('calendar', { view: newView, date: toDateString(newDate) }))
+            router.dismissTo(orgHref('calendar', { view: newView, date: toDateString(newDate) }))
         },
         [router, orgHref]
     )

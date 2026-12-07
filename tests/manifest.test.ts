@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import manifest from '../manifest'
 
@@ -34,5 +36,20 @@ describe('calendar manifest', () => {
     it('declares a server module', () => {
         expect(manifest.server?.package).toBe('server')
         expect(manifest.server?.module).toBe('tinycld.org/packages/calendar')
+    })
+
+    // Every notification type the server sends must have a switch, or a user
+    // cannot turn it off: calendar_event_invite shipped without one.
+    it('declares every notification type the server sends', () => {
+        const serverDir = path.join(__dirname, '..', 'server')
+        const sent = new Set<string>()
+        for (const file of fs.readdirSync(serverDir)) {
+            if (!file.endsWith('.go') || file.endsWith('_test.go')) continue
+            const source = fs.readFileSync(path.join(serverDir, file), 'utf8')
+            for (const match of source.matchAll(/Type:\s+"([a-z_]+)"/g)) sent.add(match[1])
+        }
+        const declared = new Set((manifest.notificationTypes ?? []).map(t => t.type))
+        expect(sent.size).toBeGreaterThan(0)
+        expect([...sent].filter(t => !declared.has(t))).toEqual([])
     })
 })

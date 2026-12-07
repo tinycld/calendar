@@ -2,10 +2,12 @@ import { and, eq, gte, inArray, lte, or } from '@tanstack/db'
 import { useLiveQuery } from '@tanstack/react-db'
 import { useStore } from '@tinycld/core/lib/pocketbase'
 import { useEffect, useMemo } from 'react'
+import { INVITATIONS_CALENDAR, INVITATIONS_CALENDAR_ID } from '../lib/invitations'
 import { expandRecurringEvents, parseEventId } from '../lib/recurrence'
 import { useCalendarUIStore } from '../stores/calendar-ui-store'
 import type { CalendarEvents, CalendarWithGroup } from '../types'
 import { type MembershipInfo, useCalendarData } from './useCalendarData'
+import { useInvitedEvents } from './useInvitedEvents'
 import { SOURCE_PSEUDO_CALENDARS, useSourceEvents } from './useSourceEvents'
 
 interface VisibleCalendarsState {
@@ -61,14 +63,19 @@ export function useVisibleCalendars(): VisibleCalendarsState {
 
 export function useCalendarMap(): Map<string, CalendarWithGroup> {
     const { calendarMap } = useVisibleCalendars()
-    // Pseudo-calendars for contributed event sources ride the same map, so
-    // every view's `calendarMap.get(event.calendar)` color lookup works
-    // unchanged for source events. Real entries win a (never expected) key
-    // collision because they are merged second.
-    return useMemo(() => {
-        if (SOURCE_PSEUDO_CALENDARS.size === 0) return calendarMap
-        return new Map([...SOURCE_PSEUDO_CALENDARS, ...calendarMap])
-    }, [calendarMap])
+    // Pseudo-calendars for contributed event sources and for invitations ride
+    // the same map, so every view's `calendarMap.get(event.calendar)` color
+    // lookup works unchanged for them. Real entries win a (never expected) key
+    // collision because they are merged last.
+    return useMemo(
+        () =>
+            new Map([
+                ...SOURCE_PSEUDO_CALENDARS,
+                [INVITATIONS_CALENDAR_ID, INVITATIONS_CALENDAR] as const,
+                ...calendarMap,
+            ]),
+        [calendarMap]
+    )
 }
 
 /**
@@ -90,7 +97,7 @@ export function useCalendarMap(): Map<string, CalendarWithGroup> {
  * [startDate, endDate] for every recurring row in the result.
  */
 export function useCalendarEvents(startDate: Date, endDate: Date) {
-    const { visibleIds, isLoading: calendarsLoading } = useVisibleCalendars()
+    const { visibleIds, membershipByCalendar, isLoading: calendarsLoading } = useVisibleCalendars()
     const [eventsCollection] = useStore('calendar_events')
     // Contributed source events merge in below. Independent of visibleIds by
     // design: hiding every native calendar must not hide the sources, and
@@ -100,6 +107,16 @@ export function useCalendarEvents(startDate: Date, endDate: Date) {
     const visibleIdsArr = useMemo(() => [...visibleIds], [visibleIds])
     const rangeStartIso = useMemo(() => startDate.toISOString(), [startDate])
     const rangeEndIso = useMemo(() => endDate.toISOString(), [endDate])
+    const memberCalendarIds = useMemo(
+        () => [...membershipByCalendar.keys()],
+        [membershipByCalendar]
+    )
+    const invitedEvents = useInvitedEvents({
+        rangeStartIso,
+        rangeEndIso,
+        memberCalendarIds,
+        isMembershipLoading: calendarsLoading,
+    })
 
     const { data: rawEvents, isLoading: eventsLoading } = useLiveQuery({
         query: query => {
@@ -117,7 +134,7 @@ export function useCalendarEvents(startDate: Date, endDate: Date) {
     })
 
     const events = useMemo(() => {
-        const own = rawEvents ?? []
+        const own = [...(rawEvents ?? []), ...invitedEvents]
         // The server filter over-includes non-recurring events whose
         // recurrence_until is empty (the same condition admits open-ended
         // recurring events). Drop non-recurring rows that ended before the
@@ -133,7 +150,7 @@ export function useCalendarEvents(startDate: Date, endDate: Date) {
         })
         if (sourceEvents.length === 0) return expanded
         return [...expanded, ...sourceEvents].sort((a, b) => a.start.localeCompare(b.start))
-    }, [rawEvents, sourceEvents, startDate, endDate])
+    }, [rawEvents, invitedEvents, sourceEvents, startDate, endDate])
 
     return { events, isLoading: calendarsLoading || eventsLoading }
 }
@@ -143,7 +160,7 @@ export function useEventDetail(eventId: string | undefined): {
     calendar: CalendarWithGroup | undefined
     occurrenceDate?: string
 } {
-    const { calendarMap } = useVisibleCalendars()
+    const { calendarMap, isLoading } = useVisibleCalendars()
     const [eventsCollection] = useStore('calendar_events')
 
     const { baseId, occurrenceDate } = parseEventId(eventId ?? '')
@@ -158,7 +175,10 @@ export function useEventDetail(eventId: string | undefined): {
     return useMemo(() => {
         if (!baseId || !events?.length) return { event: undefined, calendar: undefined }
         const event = events[0]
-        const calendar = calendarMap.get(event.calendar)
+        // A readable event on a calendar the user is not a member of is one
+        // they are invited to (see useInvitedEvents).
+        const calendar =
+            calendarMap.get(event.calendar) ?? (isLoading ? undefined : INVITATIONS_CALENDAR)
         return { event, calendar, occurrenceDate }
-    }, [baseId, events, calendarMap, occurrenceDate])
+    }, [baseId, events, calendarMap, isLoading, occurrenceDate])
 }

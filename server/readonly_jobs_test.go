@@ -46,9 +46,9 @@ func addNotificationsCollection(t *testing.T, app core.App) {
 	}
 }
 
-func setupReadOnlyEnv(t *testing.T) *calTenantEnv {
+func setupReadOnlyEnv(t *testing.T) *calRulesEnv {
 	t.Helper()
-	env := setupCalTenantApp(t)
+	env := setupCalRulesApp(t)
 	addNotificationsCollection(t, env.app)
 	return env
 }
@@ -63,7 +63,7 @@ func countNotifications(t *testing.T, app core.App, notifType string) int {
 	return len(rows)
 }
 
-func viewerMembership(t *testing.T, env *calTenantEnv) *core.Record {
+func viewerMembership(t *testing.T, env *calRulesEnv) *core.Record {
 	t.Helper()
 	member, err := env.app.FindFirstRecordByFilter("calendar_members",
 		"calendar = {:cal} && user = {:user}",
@@ -74,7 +74,7 @@ func viewerMembership(t *testing.T, env *calTenantEnv) *core.Record {
 	return member
 }
 
-func subscribe(t *testing.T, env *calTenantEnv) {
+func subscribe(t *testing.T, env *calRulesEnv) {
 	t.Helper()
 	env.calendar.Set("subscription_url", loopbackFeedURL)
 	if err := env.app.Save(env.calendar); err != nil {
@@ -82,7 +82,7 @@ func subscribe(t *testing.T, env *calTenantEnv) {
 	}
 }
 
-func subscriptionError(t *testing.T, env *calTenantEnv) string {
+func subscriptionError(t *testing.T, env *calRulesEnv) string {
 	t.Helper()
 	rec, err := env.app.FindRecordById("calendar_calendars", env.calendar.Id)
 	if err != nil {
@@ -261,7 +261,7 @@ func TestSyncWrites_SkippedWhenReadOnlyBeginsMidSync(t *testing.T) {
 }
 
 // seedReminderEvent adds an event whose 10-minute reminder fires at fire.
-func seedReminderEvent(t *testing.T, env *calTenantEnv, fire time.Time) {
+func seedReminderEvent(t *testing.T, env *calRulesEnv, fire time.Time) {
 	t.Helper()
 	col, err := env.app.FindCollectionByNameOrId("calendar_events")
 	if err != nil {

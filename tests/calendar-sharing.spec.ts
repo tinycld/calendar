@@ -16,7 +16,9 @@ function pickPersonalCalendar(calendars: CalDAVCalendar[]): CalDAVCalendar {
 }
 
 // PB sits behind the dev.ts proxy on the test Expo port. /api/* and /calendar/*
-// route through to PB transparently — see scripts/dev.ts::isPbPath.
+// route through to PB transparently — see scripts/dev.ts::isPbPath. The
+// PROPFIND below uses the OLD /calendar prefix on purpose: clients set up
+// before CalDAV moved to /dav/calendar must keep syncing.
 const PB_URL = `http://127.0.0.1:${process.env.E2E_PORT ?? 7200}`
 
 /**
@@ -104,7 +106,14 @@ test.describe('Calendar — Sharing UI', () => {
         // Mint a real second account by driving the invite flow — no raw PB
         // writes. Its own browser context is discarded; only the credentials
         // matter here, for authenticating CalDAV as the sharee.
-        const { user: sharee, close } = await createInvitedUser(page, 'calshare')
+        //
+        // A display name of its own: other specs running in parallel also
+        // mint invited users, by default all named "Invited Tester", and
+        // picking by that name shared the calendar with someone else's account.
+        const shareeName = `Calshare Sharee ${Date.now()}`
+        const { user: sharee, close } = await createInvitedUser(page, 'calshare', {
+            name: shareeName,
+        })
 
         try {
             // Before sharing, the sharee must NOT see the owner's calendar.
@@ -120,13 +129,13 @@ test.describe('Calendar — Sharing UI', () => {
             const searchField = page.getByPlaceholder('Search by name or email')
             await expect(searchField).toBeVisible({ timeout: 5_000 })
 
-            // createInvitedUser names the account "Invited Tester"; filter to it.
-            await searchField.fill('Invited Tester')
+            // Filter to the sharee's own display name, which no other account has.
+            await searchField.fill(shareeName)
 
             // The candidate row shows the user's display name. AddMemberDialog
             // renders email only when name is empty (matches Google's nicer
             // "Holly Stitt / holly@stitt.org" two-line format).
-            await expect(page.getByText('Invited Tester').first()).toBeVisible({ timeout: 5_000 })
+            await expect(page.getByText(shareeName).first()).toBeVisible({ timeout: 5_000 })
             await page.getByRole('button', { name: 'Add' }).last().click()
 
             // Dialog closes on success — wait for the search field to disappear.
@@ -156,7 +165,7 @@ test.describe('Calendar — Sharing UI', () => {
             await page.reload()
             await expect(page.getByText('Shared with')).toBeVisible({ timeout: 10_000 })
             await expect(
-                page.getByTestId(/^calendar-member-row-/).filter({ hasText: 'Invited Tester' })
+                page.getByTestId(/^calendar-member-row-/).filter({ hasText: shareeName })
             ).toBeVisible({ timeout: 5_000 })
 
             // The cross-tier check: the sharee must now see the calendar in
@@ -212,7 +221,9 @@ test.describe('Calendar — Sharing UI', () => {
         await page.getByTestId('calendar-rename-button').click()
         const input = page.getByRole('textbox').last()
         await input.fill(renamed)
-        await page.getByRole('button', { name: 'Rename' }).click()
+        // Exact: the sidebar's calendar menu button is named "Options for
+        // Renamed …", which a substring match also finds.
+        await page.getByRole('button', { name: 'Rename', exact: true }).click()
 
         // Assert in the SIDEBAR, not the settings heading: both read the same
         // live query, so the sidebar proves the write landed AND reached a
@@ -225,7 +236,9 @@ test.describe('Calendar — Sharing UI', () => {
         // (plus other files' pickPersonalCalendar) match the calendar by name.
         await page.getByTestId('calendar-rename-button').click()
         await page.getByRole('textbox').last().fill(cal.name)
-        await page.getByRole('button', { name: 'Rename' }).click()
+        // Exact: the sidebar's calendar menu button is named "Options for
+        // Renamed …", which a substring match also finds.
+        await page.getByRole('button', { name: 'Rename', exact: true }).click()
         await expect(sidebar.getByText(cal.name)).toBeVisible({ timeout: 10_000 })
     })
 })

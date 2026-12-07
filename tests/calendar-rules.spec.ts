@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { login, navigateToPackage } from '@tinycld/core/e2e-helpers'
+import { login, navigateToPackage, openSettingsItem } from '@tinycld/core/e2e-helpers'
 
 // Proves calendar:create-event closes the loop: a rule built in the real
 // builder produces an event that actually renders on the grid.
@@ -15,9 +15,11 @@ import { login, navigateToPackage } from '@tinycld/core/e2e-helpers'
 // smallest offset that satisfies both.
 const DAYS_AHEAD = 1
 
+// openSettingsItem scopes the click to the Settings index. The sign-in can land
+// on mail, whose sidebar also has a "Rules" item; `.first()` on the whole page
+// clicked that one and opened Mail rules instead.
 async function navigateToRulesSettings(page: Page) {
-    await page.getByTestId('nav-settings').click()
-    await page.getByText('Rules', { exact: true }).first().click()
+    await openSettingsItem(page, 'Rules')
     await expect(page.getByText('My rules', { exact: true })).toBeVisible()
 }
 

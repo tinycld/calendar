@@ -1,6 +1,11 @@
 package calendar
 
-import "testing"
+import (
+	"regexp"
+	"testing"
+)
+
+var hexColorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 // The colour field is free text since 1830000011, so a palette name such as
 // "blue" saves without error but the client cannot render it.

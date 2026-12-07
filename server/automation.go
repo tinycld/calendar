@@ -53,7 +53,9 @@ func calendarSyncFailed(app core.App, record *core.Record) bool {
 }
 
 // eventOwnerResolver maps a calendar_events row to the users the event
-// belongs to: every member of its calendar. It serves event-added,
+// belongs to: every member of its calendar (for a private event, the members
+// who may read its details) and every invited guest who is a user here. It
+// serves event-added,
 // event-rescheduled and event-removed.
 //
 // The declaration carries ownerField: 'created_by' as a fallback, but
@@ -74,7 +76,12 @@ func eventOwnerResolver(app core.App, record *core.Record) []string {
 	if calendarID == "" {
 		return nil
 	}
-	return calendarMemberIDs(app, calendarID)
+	// A personal rule reads the whole event (its conditions and its actions'
+	// templates), so a private event belongs only to the members who may read
+	// its details (privacy.go). Invited guests who are users here own it too,
+	// so their rules fire on what they are invited to; a guest sees the
+	// details anyway.
+	return eventAudience(app, record)
 }
 
 // calendarMemberIDs lists the users who belong to a calendar. Shared by both
@@ -240,12 +247,14 @@ func actionCreateEvent(app core.App, req automation.ActionRequest) error {
 	}
 
 	start := time.Now().UTC().AddDate(0, 0, startsInDays)
-	if allDay {
-		// An all-day event is a date, not a moment: anchor it to midnight so
-		// it renders on the intended day rather than "now, N days later".
-		start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
-	}
 	end := start.Add(time.Duration(durationMinutes) * time.Minute)
+	if allDay {
+		// An all-day event is a date, not a moment, and the duration does not
+		// apply. Store it the way the web editor does: start and an inclusive
+		// end on the same date, both at midnight, so it covers the whole day.
+		start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
+		end = start
+	}
 
 	record := core.NewRecord(collection)
 	// An explicit id up front is what lets the write be stamped below: the

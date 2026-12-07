@@ -2,10 +2,11 @@ import { TEST_USER_PASSWORD, TEST_USER_USERNAME } from '@tinycld/core/e2e-helper
 import ICAL from 'ical.js'
 
 // Tests now go through the dev.ts proxy on TEST_EXPO_PORT (see
-// playwright.config.ts), which fans /calendar to the same PB instance the
-// app is talking to. Same-origin via the proxy keeps cookies/auth aligned
-// with the browser context.
-const CALDAV_BASE = `http://127.0.0.1:${process.env.E2E_PORT ?? 7200}/calendar`
+// playwright.config.ts), which fans /dav to the same PB instance the app is
+// talking to. Same-origin via the proxy keeps cookies/auth aligned with the
+// browser context. /dav/calendar is the CalDAV mount; the old /calendar
+// prefix still answers and is exercised by calendar-sharing.spec.ts.
+const CALDAV_BASE = `http://127.0.0.1:${process.env.E2E_PORT ?? 7200}/dav/calendar`
 
 export interface CalDAVCalendar {
     id: string

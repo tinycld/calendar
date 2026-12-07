@@ -4,14 +4,23 @@ import { login, navigateToPackage } from '@tinycld/core/e2e-helpers'
 // RN-Web mounts each time-grid block twice under the same testid: one copy
 // measures 0×0 (getBoundingClientRect/getClientRects empty) and the other
 // carries the real layout box. Playwright's .first() can land on the 0×0 one,
-// so boundingBox() returns null. Pick the copy that actually has a box.
-async function measurableBox(locator: Locator) {
-    const count = await locator.count()
-    for (let i = 0; i < count; i++) {
-        const box = await locator.nth(i).boundingBox()
-        if (box && box.width > 0 && box.height > 0) return box
-    }
-    return null
+// which cannot be scrolled to, hovered or measured. Wait for the copy that
+// has a box (the grid lays it out after it mounts) and use that one.
+async function measurableCopy(locator: Locator): Promise<Locator> {
+    let found: Locator | undefined
+    await expect(async () => {
+        const count = await locator.count()
+        for (let i = 0; i < count; i++) {
+            const box = await locator.nth(i).boundingBox()
+            if (box && box.width > 0 && box.height > 0) {
+                found = locator.nth(i)
+                return
+            }
+        }
+        throw new Error('event block has no measurable box')
+    }).toPass({ timeout: 10_000 })
+    if (!found) throw new Error('event block has no measurable box')
+    return found
 }
 
 async function gridBlock(page: Page, title: string): Promise<Locator> {
@@ -46,18 +55,12 @@ test.describe('Calendar — Drag to resize', () => {
         // Create a one-off event today 08:00–09:00 — earlier than the seed's
         // first event (09:00), so nothing overlaps it. The in-SPA "+ Create"
         // button is a router.push, not a hard goto that would race the lazy
-        // route chunk's compile.
-        //
-        // The click is retried until the form is up: "+ Create" is painted by
-        // the sidebar as soon as the package mounts, but its router.push is a
-        // no-op until the router has committed the calendar route — so a click
-        // that lands in that window is silently swallowed and the form never
-        // opens. Re-clicking a form that IS open is harmless (the assertion
-        // passes on the first poll), so this converges either way.
-        await expect(async () => {
-            await page.getByText('+ Create', { exact: true }).click()
-            await expect(page.getByText('New Event')).toBeVisible({ timeout: 2_000 })
-        }).toPass({ timeout: 30_000 })
+        // route chunk's compile. One press: the router queues a navigation
+        // that arrives before the calendar's layouts have loaded and replays
+        // it once they have, so a press as soon as the button paints opens
+        // the form.
+        await page.getByText('+ Create', { exact: true }).click()
+        await expect(page.getByText('New Event')).toBeVisible()
         await page.getByPlaceholder('Event title').fill(title)
         await page.getByPlaceholder('YYYY-MM-DD').first().fill(today)
         await page.getByPlaceholder('YYYY-MM-DD').last().fill(today)
@@ -69,37 +72,30 @@ test.describe('Calendar — Drag to resize', () => {
         // committed. Navigating straight after the click raced it: the Day
         // view would render before the event existed and the block assertion
         // below would find nothing.
-        await expect(page.getByText('New Event')).toBeHidden({ timeout: 20_000 })
+        await expect(page.getByText('New Event')).toBeHidden()
 
-        // Day view, then wheel the grid to the top so the 08:00 block is on
-        // screen (the grid auto-scrolls to the current hour). RN's ScrollView
-        // scrolls via the wheel; scrollIntoViewIfNeeded doesn't drive it.
         await navigateToPackage(page, 'calendar')
         const block = await gridBlock(page, title)
-        // Same retry shape as "+ Create" above, and for the same reason: the
-        // Day button is a router.push that no-ops until the calendar route has
-        // committed, so a click landing in that window leaves the grid on Week
-        // view — where this event's block isn't rendered. Re-clicking Day once
-        // it's already active is a no-op, so this converges.
-        await expect(async () => {
-            await page.getByRole('button', { name: 'Day', exact: true }).click()
-            await expect(block.first()).toBeAttached({ timeout: 3_000 })
-        }).toPass({ timeout: 30_000 })
-        // Wheel fully to the top, then back down so the 08:00 block sits
-        // mid-viewport — at the very top it straddles the bottom fold and the
-        // downward resize drag would run off-screen.
-        await page.mouse.move(640, 400)
-        await page.mouse.wheel(0, -5000)
-        await page.mouse.wheel(0, 260)
+        const dayButton = page.getByRole('button', { name: 'Day', exact: true })
+        await dayButton.click()
+        // Today's block is attached in Week view too: wait for Day view itself
+        // before measuring it, or the drag starts where the Week block was.
+        await expect(dayButton).toHaveAttribute('aria-pressed', 'true')
 
-        // Find the copy that has a real box, then grab its bottom edge (the
-        // resize handle strip) and drag down one hour. HOUR_HEIGHT is 60px, so
-        // +60px ≈ +60min after 15-min snapping.
-        let box: Awaited<ReturnType<typeof measurableBox>> = null
-        await expect(async () => {
-            box = await measurableBox(block)
-            expect(box).not.toBeNull()
-        }).toPass({ timeout: 10_000 })
+        // The grid opens scrolled to the current hour, so the 08:00 block may
+        // be off screen. Centre it: at the bottom of the viewport the one-hour
+        // drag below it would run off screen. Then hover its bottom edge (the
+        // resize handle strip): Playwright waits until the block stops moving
+        // and checks that it takes the pointer, so the box measured after that
+        // is where the block really is. (Mouse-wheel scrolling returned before
+        // the grid had moved, so a box measured after it could be stale.)
+        // HOUR_HEIGHT is 60px, so +60px ≈ +60min after 15-min snapping.
+        const handle = await measurableCopy(block)
+        await handle.evaluate(el => el.scrollIntoView({ block: 'center' }))
+        const size = await handle.boundingBox()
+        if (!size) throw new Error('event block has no measurable box')
+        await handle.hover({ position: { x: size.width / 2, y: size.height - 2 } })
+        const box = await handle.boundingBox()
         if (!box) throw new Error('event block has no measurable box')
 
         // Press the bottom edge, then nudge downward until the floating drag
@@ -130,9 +126,7 @@ test.describe('Calendar — Drag to resize', () => {
         // clear of the top slot boundary and the bottom resize handle — to open
         // the detail popover. Confirm the end advanced to 10:00 while the start
         // stayed at 08:00. The popover renders "start – end".
-        const after = await measurableBox(block)
-        if (!after) throw new Error('resized block has no measurable box')
-        await page.mouse.click(after.x + after.width / 2, after.y + after.height / 2)
+        await (await measurableCopy(block)).click()
         await expect(page.getByText(/8:00\s*AM\s*–\s*10:00\s*AM/)).toBeVisible()
     })
 })

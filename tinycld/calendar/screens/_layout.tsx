@@ -9,16 +9,18 @@ import { CalendarFAB } from '../components/CalendarFAB'
 import { CalendarHeader } from '../components/CalendarHeader'
 import { EventDetailPopover } from '../components/EventDetailPopover'
 import { EventQuickCreate } from '../components/EventQuickCreate'
+import { canWriteCalendar } from '../hooks/useCalendarData'
 import { useEventDetail } from '../hooks/useCalendarEvents'
 import { useCalendarView } from '../hooks/useCalendarView'
+import { useEventDetailTarget } from '../hooks/useEventDetailTarget'
 
 export default function CalendarLayout() {
     const { popover, closePopover } = useCalendarView()
     const isMobile = useBreakpoint() === 'mobile'
     const [eventsCollection] = useStore('calendar_events')
 
-    const eventId = popover.type === 'event-detail' ? popover.eventId : undefined
-    const { event, calendar } = useEventDetail(eventId)
+    const detail = useEventDetailTarget()
+    const { event, calendar } = useEventDetail(detail.eventId)
 
     const deleteEvent = useMutation({
         mutationFn: mutation(function* (eventId: string) {
@@ -46,14 +48,14 @@ export default function CalendarLayout() {
             />
 
             <EventDetailPopover
-                isVisible={popover.type === 'event-detail'}
+                isVisible={detail.isOpen}
                 event={event}
                 calendarName={calendar?.name ?? ''}
                 calendarColorKey={calendar?.color ?? 'blue'}
-                anchor={popover.type === 'event-detail' ? popover.anchor : undefined}
-                onClose={closePopover}
+                anchor={detail.anchor}
+                onClose={detail.close}
                 onDelete={id => deleteEvent.mutate(id)}
-                isReadOnly={!!calendar?.subscription_url}
+                canWrite={canWriteCalendar(calendar)}
             />
         </View>
     )

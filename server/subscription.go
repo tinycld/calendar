@@ -605,6 +605,6 @@ func notifySubscriptionError(app core.App, calRecord *core.Record, errMsg string
 		Package: "calendar",
 		Title:   fmt.Sprintf("Calendar sync failed: %s", calendarName),
 		Body:    errMsg,
-		URL:     "/calendar",
+		URL:     calendarSettingsURL(calRecord.Id),
 	})
 }

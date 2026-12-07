@@ -9,12 +9,14 @@ import (
 	"strings"
 
 	"ganigeorgiev.com/pocketbase/pocketbase"
+	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 	"github.com/emersion/go-ical"
 	"github.com/google/uuid"
 
 	"tinycld.org/core/caldav"
+	"tinycld.org/core/pkgaccess"
 )
 
 // ics_endpoints.go serves a calendar as an iCalendar FILE, for the CLI's
@@ -239,6 +241,12 @@ func handleICSExport(app core.App, re *core.RequestEvent) error {
 	if err != nil {
 		return re.InternalServerError("failed to load events", err)
 	}
+	// The enrich hooks are what mask a private event's details for a reader
+	// who may not see them (privacy.go); the records API runs them, so this
+	// export must too.
+	if err := apis.EnrichRecords(re, events); err != nil {
+		return re.InternalServerError("failed to prepare events", err)
+	}
 
 	out := ical.NewCalendar()
 	out.Props.SetText(ical.PropProductID, "-//TinyCld//Calendar//EN")
@@ -254,7 +262,11 @@ func handleICSExport(app core.App, re *core.RequestEvent) error {
 	}
 
 	var buf bytes.Buffer
-	if err := ical.NewEncoder(&buf).Encode(out); err != nil {
+	if len(out.Children) == 0 {
+		// go-ical refuses a VCALENDAR with no component, so an empty
+		// calendar is written by hand rather than answered with a 500.
+		buf.WriteString("BEGIN:VCALENDAR\r\nPRODID:-//TinyCld//Calendar//EN\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n")
+	} else if err := ical.NewEncoder(&buf).Encode(out); err != nil {
 		return re.InternalServerError("failed to encode calendar", err)
 	}
 
@@ -277,6 +289,11 @@ func handleICSImport(app core.App, re *core.RequestEvent) error {
 	}
 	if calendarID == "" {
 		return re.BadRequestError("a calendar id is required (the `calendar` form field)", nil)
+	}
+	// A raw route is not covered by core's write guard on the records API,
+	// so a read-only package grant is checked here.
+	if err := pkgaccess.WriteError(app, re.Auth, "calendar"); err != nil {
+		return err
 	}
 
 	// Membership first, so a non-member gets "not found" rather than a

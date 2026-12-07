@@ -11,6 +11,7 @@ import { useRouter } from 'expo-router'
 import { Users } from 'lucide-react-native'
 import { newRecordId } from 'pbtsdb/core'
 import { Pressable, Text, View } from 'react-native'
+import { canWriteCalendar } from '../hooks/useCalendarData'
 import { useVisibleCalendars } from '../hooks/useCalendarEvents'
 import { getTimeLabel } from '../hooks/useCalendarNavigation'
 import { eventEditorParams } from '../lib/editor-return'
@@ -79,7 +80,8 @@ function useQuickCreateForm(initialDate: Date, initialHour: number, onClose: () 
     const { user } = useAuth()
     const { mineCalendars, calendars, isLoading: isLoadingCalendars } = useVisibleCalendars()
     const [eventsCollection] = useStore('calendar_events')
-    const defaultCalendar = mineCalendars[0] ?? calendars[0]
+    // Only a calendar the user may write to can take the new event.
+    const defaultCalendar = mineCalendars.find(canWriteCalendar) ?? calendars.find(canWriteCalendar)
 
     const { control, handleSubmit, reset, setError, getValues } = useForm({
         mode: 'onChange',

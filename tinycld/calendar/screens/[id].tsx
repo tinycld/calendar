@@ -19,10 +19,13 @@ import { useMemo, useRef } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { EventForm } from '../components/EventForm'
 import { EventGuestList } from '../components/EventGuestList'
+import { GuestPicker } from '../components/GuestPicker'
+import { canWriteCalendar } from '../hooks/useCalendarData'
 import { useVisibleCalendars } from '../hooks/useCalendarEvents'
 import { calendarReturnParams } from '../lib/editor-return'
 import { buildFormSeed } from '../lib/event-form-seed'
 import { type EventFormValues, eventSchema } from '../lib/event-schema'
+import { type GuestDraft, mergeGuests, sameEmail } from '../lib/guests'
 import { parseEventId } from '../lib/recurrence'
 
 function combineDateAndTime(dateStr: string, timeStr: string): string {
@@ -48,11 +51,14 @@ export default function EventEditorScreen() {
     const breakpoint = useBreakpoint()
     const { user } = useAuth()
     const {
-        calendars,
+        calendars: allCalendars,
         mineCalendars,
         calendarMap,
         isLoading: isLoadingCalendars,
     } = useVisibleCalendars()
+    // An event can only be saved to a calendar the user may write to, so the
+    // picker leaves out the ones they only view and their subscriptions.
+    const calendars = allCalendars.filter(canWriteCalendar)
     const [eventsCollection] = useStore('calendar_events')
     const navigateBack = useNavigateBack(() => orgHref('calendar'))
     // The calendar's view mode and focused date live in the URL, and every
@@ -76,8 +82,15 @@ export default function EventEditorScreen() {
     // point pushes from the calendar screen, so dropping them would land
     // someone who created an event from Month view on a distant date back on
     // Week view at today — nowhere near the event they just made.
+    //
+    // `dismissTo`, not `replace`: replace swapped the editor for a SECOND
+    // calendar screen and left the one the editor was pushed from frozen
+    // under it, so every create grew the stack by a hidden calendar screen
+    // (each with its own live queries). dismissTo pops back to the calendar
+    // screen already in the stack and hands it the params; when there is none
+    // (a deep link to the editor), it replaces the editor with one.
     const afterCreate = () =>
-        router.replace(orgHref('calendar', calendarReturnParams({ view, date })))
+        router.dismissTo(orgHref('calendar', calendarReturnParams({ view, date })))
 
     const { baseId } = parseEventId(id ?? '')
     const isNew = !id || id === 'new'
@@ -106,7 +119,7 @@ export default function EventEditorScreen() {
     const startDate = event ? new Date(event.start) : newEventClock.start
     const endDate = event ? new Date(event.end) : newEventClock.end
 
-    const defaultCalendar = mineCalendars[0]?.id ?? calendars[0]?.id ?? ''
+    const defaultCalendar = mineCalendars.find(canWriteCalendar)?.id ?? calendars[0]?.id ?? ''
 
     // The form's seed.
     //
@@ -146,6 +159,10 @@ export default function EventEditorScreen() {
         event?.busy_status,
         event?.visibility,
         event?.reminder,
+        // Who is invited, not their answers: an answer arriving while the
+        // editor is open must not reset the form (Save keeps stored answers,
+        // see mergeGuests).
+        (event?.guests ?? []).map(g => g.email),
         startDate.getTime(),
         endDate.getTime(),
         defaultCalendar,
@@ -161,6 +178,7 @@ export default function EventEditorScreen() {
         handleSubmit,
         setError,
         getValues,
+        setValue,
         watch,
         formState: { errors, isSubmitted },
     } = useForm({
@@ -170,6 +188,11 @@ export default function EventEditorScreen() {
     })
 
     const startDateValue = watch('startDate')
+    const guestDrafts = watch('guests')
+    const setGuests = (next: GuestDraft[]) => setValue('guests', next, { shouldDirty: true })
+    const addGuest = (guest: GuestDraft) => setGuests([...guestDrafts, guest])
+    const removeGuest = (email: string) =>
+        setGuests(guestDrafts.filter(g => !sameEmail(g.email, email)))
 
     const createEvent = useMutation({
         mutationFn: mutation(function* (data: EventFormValues) {
@@ -184,7 +207,7 @@ export default function EventEditorScreen() {
                 end: combineDateAndTime(data.endDate, data.endTime),
                 all_day: data.all_day,
                 recurrence: data.recurrence,
-                guests: [],
+                guests: mergeGuests(data.guests, []),
                 reminder: data.reminderMinutes,
                 busy_status: data.busy_status,
                 visibility: data.visibility,
@@ -210,6 +233,7 @@ export default function EventEditorScreen() {
                 draft.reminder = data.reminderMinutes
                 draft.busy_status = data.busy_status
                 draft.visibility = data.visibility
+                draft.guests = mergeGuests(data.guests, draft.guests)
             })
         }),
         onSuccess: navigateBack,
@@ -219,14 +243,18 @@ export default function EventEditorScreen() {
     const isLoadingEvent = !isNew && !existingEvents
     const isNotFound = !isNew && existingEvents && !event
     const eventCalendar = event ? calendarMap.get(event.calendar) : undefined
-    const isReadOnly = !!eventCalendar?.subscription_url
+    // An invitation's calendar is not in the map at all: the user is not a member.
+    const isReadOnly = !!event && !isLoadingCalendars && !canWriteCalendar(eventCalendar)
+    const readOnlyMessage = eventCalendar?.subscription_url
+        ? 'Events from subscribed calendars cannot be edited'
+        : 'You can view this event but not change it'
 
     if (!isNew && isReadOnly) {
         return (
             <View className="flex-1 items-center justify-center bg-background">
                 <DocumentTitle pkg="Calendar" title={event?.title} />
                 <Text className="text-muted-foreground" style={{ fontSize: 16 }}>
-                    Events from subscribed calendars cannot be edited
+                    {readOnlyMessage}
                 </Text>
                 <Pressable
                     onPress={navigateBack}
@@ -271,7 +299,9 @@ export default function EventEditorScreen() {
     const canSubmit = !activeMutation.isPending && !isLoadingEvent && !isLoadingCalendars
 
     const isDesktop = breakpoint === 'desktop'
-    const guests = event?.guests ?? []
+    // The editor's list, each with the answer stored for them (new: pending).
+    const guests = mergeGuests(guestDrafts, event?.guests)
+    const guestEmails = guestDrafts.map(g => g.email)
 
     const formContent = (
         <EventForm
@@ -283,7 +313,12 @@ export default function EventEditorScreen() {
         />
     )
 
-    const guestContent = <EventGuestList guests={guests} />
+    const guestContent = (
+        <View className="gap-3">
+            <GuestPicker existingEmails={guestEmails} onAdd={addGuest} />
+            <EventGuestList guests={guests} onRemove={removeGuest} />
+        </View>
+    )
 
     return (
         <KeyboardAvoidingView

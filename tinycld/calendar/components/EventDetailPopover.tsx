@@ -2,12 +2,13 @@ import { useOrgHref } from '@tinycld/core/lib/org-routes'
 import { useThemeColor } from '@tinycld/core/lib/use-app-theme'
 import { Popover, type PopoverAnchor, usePopoverContext } from '@tinycld/core/ui/popover'
 import { useRouter } from 'expo-router'
-import { Clock, MapPin, Pencil, Trash2, Users, X } from 'lucide-react-native'
+import { Clock, MapPin, Pencil, Trash2, X } from 'lucide-react-native'
 import { Pressable, Text, useWindowDimensions, View } from 'react-native'
 import { describeRRule, parseEventId } from '../lib/recurrence'
 import type { CalendarEvents } from '../types'
 import { getCalendarColorResolved } from './calendar-colors'
 import { EventGuestList } from './EventGuestList'
+import { EventRsvp } from './EventRsvp'
 
 interface EventDetailPopoverProps {
     isVisible: boolean
@@ -17,7 +18,12 @@ interface EventDetailPopoverProps {
     anchor?: PopoverAnchor
     onClose: () => void
     onDelete?: (eventId: string) => void
-    isReadOnly?: boolean
+    /**
+     * The signed-in user may change the event: owner or editor of its
+     * calendar, and the calendar is not a subscription. A viewer and an
+     * invited non-member get no edit or delete.
+     */
+    canWrite?: boolean
 }
 
 const POPOVER_WIDTH = 360
@@ -70,7 +76,7 @@ export function EventDetailPopover({
     anchor,
     onClose,
     onDelete,
-    isReadOnly,
+    canWrite = false,
 }: EventDetailPopoverProps) {
     const resolved = useResolvedAnchor(anchor)
     const isOpen = isVisible && event !== undefined
@@ -93,7 +99,7 @@ export function EventDetailPopover({
                 calendarName={calendarName}
                 calendarColorKey={calendarColorKey}
                 onDelete={onDelete}
-                isReadOnly={isReadOnly}
+                canWrite={canWrite}
             />
         </Popover>
     )
@@ -104,7 +110,7 @@ interface EventDetailBodyProps {
     calendarName: string
     calendarColorKey: string
     onDelete?: (eventId: string) => void
-    isReadOnly?: boolean
+    canWrite: boolean
 }
 
 function useEventDetailActions(event: CalendarEvents | undefined, onDelete?: (id: string) => void) {
@@ -129,7 +135,7 @@ function EventDetailBody({
     calendarName,
     calendarColorKey,
     onDelete,
-    isReadOnly,
+    canWrite,
 }: EventDetailBodyProps) {
     const mutedColor = useThemeColor('muted-foreground')
     const { close, onEdit, handleDelete } = useEventDetailActions(event, onDelete)
@@ -141,7 +147,7 @@ function EventDetailBody({
     return (
         <View>
             <View className="flex-row justify-end gap-4 mb-3">
-                <EventEditActions isVisible={!isReadOnly} onEdit={onEdit} onDelete={handleDelete} />
+                <EventEditActions isVisible={canWrite} onEdit={onEdit} onDelete={handleDelete} />
                 <Pressable onPress={close} hitSlop={8} accessibilityLabel="Close">
                     <X size={18} color={mutedColor} />
                 </Pressable>
@@ -166,6 +172,7 @@ function EventDetailBody({
 
             <EventRecurrence event={event} />
             <EventLocation event={event} />
+            <EventRsvp event={event} />
             <EventGuests event={event} />
             <EventDescription event={event} />
 
@@ -224,35 +231,15 @@ function EventLocation({ event }: { event: CalendarEvents }) {
     )
 }
 
-/** A sheet has the room for the full guest list; the anchored box shows a count. */
+// Each guest with their answer, so the organizer sees who is coming without
+// opening the editor. The popover scrolls when the list is long.
 function EventGuests({ event }: { event: CalendarEvents }) {
-    const mutedColor = useThemeColor('muted-foreground')
-    const { isSheet } = usePopoverContext()
-    const count = event.guests.length
-    if (count === 0) return null
-    const label = `${count} guest${count !== 1 ? 's' : ''}`
+    if (event.guests.length === 0) return null
     return (
         <View className="mb-2">
-            <View className="flex-row items-start gap-2.5 mb-2 pl-0.5">
-                <Users size={16} color={mutedColor} />
-                <Text className="flex-1 text-foreground" style={{ fontSize: 14 }}>
-                    {label}
-                </Text>
-            </View>
-            <GuestList isVisible={isSheet} guests={event.guests} />
+            <EventGuestList guests={event.guests} />
         </View>
     )
-}
-
-function GuestList({
-    isVisible,
-    guests,
-}: {
-    isVisible: boolean
-    guests: CalendarEvents['guests']
-}) {
-    if (!isVisible) return null
-    return <EventGuestList guests={guests} />
 }
 
 function EventDescription({ event }: { event: CalendarEvents }) {

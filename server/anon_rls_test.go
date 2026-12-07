@@ -26,23 +26,23 @@ import (
 // that restates a rule without the login guard turns them red.
 
 type calAnonEnv struct {
-	*calTenantEnv
+	*calRulesEnv
 	orphanCal   *core.Record
 	orphanEvent *core.Record
 }
 
 func setupCalAnonApp(t *testing.T) *calAnonEnv {
 	t.Helper()
-	env := setupCalTenantApp(t)
-	seedTenantEvent(t, env)
+	env := setupCalRulesApp(t)
+	seedRulesEvent(t, env)
 
 	orphanCal := calAuthzCalendar(t, env.app, "ORPHAN-CALENDAR")
 	orphanEvent := seedAnonEvent(t, env, orphanCal, "ORPHAN-PRIVATE-EVENT", "private")
 
-	return &calAnonEnv{calTenantEnv: env, orphanCal: orphanCal, orphanEvent: orphanEvent}
+	return &calAnonEnv{calRulesEnv: env, orphanCal: orphanCal, orphanEvent: orphanEvent}
 }
 
-func seedAnonEvent(t *testing.T, env *calTenantEnv, cal *core.Record, title, visibility string) *core.Record {
+func seedAnonEvent(t *testing.T, env *calRulesEnv, cal *core.Record, title, visibility string) *core.Record {
 	t.Helper()
 	col, err := env.app.FindCollectionByNameOrId("calendar_events")
 	if err != nil {
@@ -126,7 +126,7 @@ func TestCalAnonRLS_MemberCanViewOwnCalendar(t *testing.T) {
 
 func TestCalAnonRLS_MemberCanListOwnEvents(t *testing.T) {
 	env := setupCalAnonApp(t)
-	seedAnonEvent(t, env.calTenantEnv, env.calendar, "OWN-PRIVATE-EVENT", "private")
+	seedAnonEvent(t, env.calRulesEnv, env.calendar, "OWN-PRIVATE-EVENT", "private")
 	anonScenario(env, http.MethodGet, "/api/collections/calendar_events/records", env.memberToken, "",
 		http.StatusOK, []string{`"totalItems":2`, "SECRET-EVENT-TITLE", "OWN-PRIVATE-EVENT"},
 		[]string{"ORPHAN-PRIVATE-EVENT"}).Test(t)
@@ -134,7 +134,7 @@ func TestCalAnonRLS_MemberCanListOwnEvents(t *testing.T) {
 
 func TestCalAnonRLS_MemberCanViewOwnEvent(t *testing.T) {
 	env := setupCalAnonApp(t)
-	own := seedAnonEvent(t, env.calTenantEnv, env.calendar, "OWN-PRIVATE-EVENT", "private")
+	own := seedAnonEvent(t, env.calRulesEnv, env.calendar, "OWN-PRIVATE-EVENT", "private")
 	anonScenario(env, http.MethodGet, "/api/collections/calendar_events/records/"+own.Id, env.memberToken, "",
 		http.StatusOK, []string{"OWN-PRIVATE-EVENT"}, nil).Test(t)
 }
@@ -232,7 +232,7 @@ func TestCalAnonRLS_AnonymousWritesDenied(t *testing.T) {
 // such as `@request.auth.disabled != true` or `@request.auth.role != "guest"`
 // is TRUE for an anonymous caller and is not a guard.
 func TestCalAnonRLS_ShippedRulesLeadWithLoginGuard(t *testing.T) {
-	env := setupCalTenantApp(t)
+	env := setupCalRulesApp(t)
 	const guard = `@request.auth.id != "" && `
 
 	for _, col := range []string{"calendar_calendars", "calendar_members", "calendar_events"} {

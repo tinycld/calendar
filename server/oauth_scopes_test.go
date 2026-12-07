@@ -22,6 +22,7 @@ func TestOAuthClassifiesCLIRoutes(t *testing.T) {
 		{"GET", "/api/collections/calendar_members/records", scopeRead},
 		{"GET", "/api/calendar/export", scopeRead},
 		{"POST", "/api/calendar/import", scopeWrite},
+		{"POST", "/api/calendar/events/abc123/rsvp", scopeWrite},
 	} {
 		rule := oauth.ScopeForRoute(r.method, r.path)
 		if len(rule) == 0 {

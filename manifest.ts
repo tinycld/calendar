@@ -19,6 +19,15 @@ const manifest = {
     // the create-event handler.
     automation: { definitions: 'automation' },
     seed: { script: 'seed' },
+    // The server notifications this package sends (the Type each
+    // notify.NotifyUser call in server/ passes). Settings → Notifications shows
+    // a switch for each, and the server skips a type the user turned off.
+    notificationTypes: [
+        { type: 'calendar_reminder', label: 'Event reminders' },
+        { type: 'calendar_invite', label: 'Calendar invites' },
+        { type: 'calendar_event_invite', label: 'Invitations to events' },
+        { type: 'calendar_subscription_error', label: 'Subscription sync errors' },
+    ],
     help: { directory: 'help' },
     server: { package: 'server', module: 'tinycld.org/packages/calendar' },
     // Contributes the `tinycld calendar` command group. Its OAuth scopes are

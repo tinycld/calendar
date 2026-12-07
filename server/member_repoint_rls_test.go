@@ -12,15 +12,15 @@ import (
 
 // member_repoint_rls_test.go proves calendar_members' updateRule pins a PATCH
 // to the row's STORED calendar — against the real rule engine, with no Go
-// hooks bound, which is exactly a hosted tenant's configuration.
+// hooks bound, which is exactly a rules-only configuration.
 //
 // The gap: `viaOwner` evaluates the back-relation against the row's stored
 // calendar, so an owner of ANY calendar could PATCH their own membership row
 // with {"calendar": <victim>} — the rule checks ownership of the OLD calendar,
 // the write lands on the victim's, and the row's role: "owner" comes along.
-// The Go field-guard blocks this in the single-tenant app, but a tenant runs
-// no feature Go: the rule is the entire authorization (see
-// tenant_rules_authz_test.go), so the rule itself must carry the pin.
+// The Go field-guard blocks this where the package's Go runs, but under the
+// rules alone the rule is the entire authorization (see
+// shipped_rules_authz_test.go), so the rule itself must carry the pin.
 //
 // These run against the SHIPPED migrations (rlstest), not a rule constant
 // declared here, so a later migration that restates the rule without the pin

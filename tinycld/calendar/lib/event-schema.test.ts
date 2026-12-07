@@ -15,6 +15,7 @@ const valid = {
     busy_status: 'busy' as const,
     visibility: 'default' as const,
     reminderMinutes: 30,
+    guests: [],
 }
 
 function issuePaths(input: unknown) {

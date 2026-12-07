@@ -133,6 +133,11 @@ function ViewModeSegment({
         <Pressable
             accessibilityRole="button"
             accessibilityLabel={VIEW_LABELS[mode]}
+            // The active view was only a fill colour. Native reads
+            // accessibilityState; react-native-web does not map it, so web
+            // reads aria-pressed.
+            accessibilityState={{ selected: isActive }}
+            aria-pressed={isActive}
             onPress={onPress}
             className={`px-3 py-1.5 ${borderClass} ${bgClass}`}
         >

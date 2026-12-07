@@ -38,5 +38,10 @@ func oauthPackage() oauth.Package {
 			"GET /api/calendar/export":  {scopeRead},
 			"POST /api/calendar/import": {scopeWrite},
 		},
+		EndpointPrefixes: []oauth.EndpointPrefix{
+			// POST /api/calendar/events/{id}/rsvp: answering an invitation
+			// changes the event's guest list, so it is a write.
+			{Method: "POST", Prefix: "/api/calendar/events/", Scopes: []string{scopeWrite}},
+		},
 	}
 }

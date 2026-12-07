@@ -2,10 +2,10 @@
 // Move calendar's member authorization out of Go hooks and into collection
 // rules, and exclude suspended users everywhere.
 //
-// WHY THIS IS NOT OPTIONAL. A hosted tenant runs no feature Go — only
-// PocketBase and the collection rules. calendar_members.createRule was relaxed
-// to a bare `@request.auth.id != ""` by 1715400000, with the owner check moved
-// into a Go hook. In a tenant that hook does not exist, so any signed-in user
+// WHY THIS IS NOT OPTIONAL. A server can run the collection rules without
+// this package's Go — only PocketBase and the rules. calendar_members.createRule
+// was relaxed to a bare `@request.auth.id != ""` by 1715400000, with the owner
+// check moved into a Go hook. Without that hook, any signed-in user
 // could POST {calendar: <any id>, user: <self>, role: "owner"} and take over
 // any calendar in the deployment — including over its CalDAV.
 //
@@ -16,8 +16,8 @@
 // create through the rule engine with no hooks bound. So the original rule
 // comes back.
 //
-// The Go hooks stay where they are as defence in depth for the single-tenant
-// app. They were never the problem; they were just never sufficient alone.
+// The Go hooks stay where they are as defence in depth wherever the package's
+// Go runs. They were never the problem; they were just never sufficient alone.
 //
 // WHAT MOVES, AND WHAT CANNOT:
 //
@@ -27,12 +27,12 @@
 //      narrowing who may update at all.
 //   3. Last-owner protection — NOT expressible as a rule. A rule sees one row;
 //      it cannot count the remaining owners of a calendar after the write.
-//      This is a RECORDED DECISION, not an oversight: in a tenant, an owner
+//      This is a RECORDED DECISION, not an oversight: under the rules alone, an owner
 //      can orphan their own calendar by removing the last owner membership.
 //      The blast radius is small (a calendar whose members can no longer be
 //      managed, recoverable by a superuser) and is bounded to calendars that
 //      user already owns — unlike self-promotion, which reaches everyone
-//      else's. The Go hook still prevents it in the single-tenant app.
+//      else's. The Go hook still prevents it wherever the package's Go runs.
 //
 // Also: no calendar rule carried `@request.auth.disabled != true`, so a
 // suspended user kept full REST access to every calendar and event shared with
@@ -85,7 +85,7 @@ migrate(
         // could set their personal colour, and relied on a Go hook to stop
         // them from using that same opening to write {"role":"owner"} or
         // repoint the row at another calendar. A rule cannot say "only the
-        // colour field": the only tenant-safe expression of "no
+        // colour field": the only rules-only expression of "no
         // self-promotion" is to drop the self-update clause entirely.
         //
         // The cost is real and deliberate: a non-owner member can no longer

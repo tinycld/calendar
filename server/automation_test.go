@@ -261,12 +261,23 @@ func TestActionCreateEvent_DateMath(t *testing.T) {
 			wantDurationMin: 90,
 		},
 		{
-			name: "all day anchors to midnight",
+			// The web editor stores a one-day all-day event with its start and
+			// its inclusive end on the same date, both at midnight. A duration
+			// would end it at 00:30 and the event would not cover the day.
+			name: "all day spans the whole day, whatever the duration",
 			params: map[string]string{
 				"title": "x", "starts_in_days": "1", "all_day": "true", "duration_minutes": "60",
 			},
 			wantDaysAhead:   1,
-			wantDurationMin: 60,
+			wantDurationMin: 0,
+			wantAllDay:      true,
+		},
+		{
+			name: "all day with the default duration",
+			params: map[string]string{
+				"title": "x", "all_day": "true",
+			},
+			wantDurationMin: 0,
 			wantAllDay:      true,
 		},
 		{

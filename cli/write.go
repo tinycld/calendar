@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"context"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -136,21 +136,26 @@ func newAddCmd(c *client.Client) *cobra.Command {
 	return cmd
 }
 
-// resolveEnd picks the end time. An all-day event runs to the next midnight,
-// matching how the app stores one; anything else defaults to an hour.
+// resolveEnd picks the end time. An all-day event's end is its LAST day, as
+// the app stores one (a one-day event starts and ends on the same date), so
+// it defaults to the start and --end may equal it. Anything else defaults to
+// an hour and must end after it starts.
 func resolveEnd(end string, startAt time.Time, allDay bool) (time.Time, error) {
 	if end != "" {
 		endAt, err := parseWhen(end)
 		if err != nil {
 			return time.Time{}, err
 		}
-		if !endAt.After(startAt) {
+		if allDay && endAt.Before(startAt) {
+			return time.Time{}, fmt.Errorf("--end must not be before --start")
+		}
+		if !allDay && !endAt.After(startAt) {
 			return time.Time{}, fmt.Errorf("--end must be after --start")
 		}
 		return endAt, nil
 	}
 	if allDay {
-		return startAt.AddDate(0, 0, 1), nil
+		return startAt, nil
 	}
 	return startAt.Add(time.Hour), nil
 }
@@ -212,25 +217,26 @@ func newRmCmd(c *client.Client) *cobra.Command {
 	return cmd
 }
 
-// rsvpValues maps what a person types to what the schema stores. "maybe" is
-// the word people use; "tentative" is what iCalendar and the app call it.
-var rsvpValues = map[string]string{
-	"yes":       "accepted",
-	"accepted":  "accepted",
-	"no":        "declined",
-	"declined":  "declined",
-	"maybe":     "tentative",
-	"tentative": "tentative",
+// rsvpAnswers maps what a person types to the answer the rsvp route takes.
+// "maybe" is the word people use; "tentative" is what iCalendar and the app
+// store, so both are accepted.
+var rsvpAnswers = map[string]string{
+	"yes":       "yes",
+	"accepted":  "yes",
+	"no":        "no",
+	"declined":  "no",
+	"maybe":     "maybe",
+	"tentative": "maybe",
 }
 
-// newRSVPCmd answers an invitation by rewriting the caller's own entry in the
-// event's guest list.
+// newRSVPCmd answers an invitation through POST
+// /api/calendar/events/{id}/rsvp.
 //
-// The guest list is a JSON column, so this is a read-modify-write rather than
-// a targeted update. That is a lost-update race if two guests answer at the
-// same instant — acceptable here because the app has the same shape and the
-// blast radius is one RSVP, but it is the reason this does not silently create
-// a guest entry: a caller who is not on the list gets told so.
+// The server changes only the caller's own entry, in one transaction, so two
+// guests answering at once both keep their answer. Rewriting the guest list
+// from here could not promise that, and a guest who is not an editor of the
+// calendar may not update the event at all. A caller who is not on the list
+// is refused, not added.
 func newRSVPCmd(c *client.Client) *cobra.Command {
 	return &cobra.Command{
 		Use:   "rsvp <id> yes|no|maybe",
@@ -245,59 +251,18 @@ func newRSVPCmd(c *client.Client) *cobra.Command {
 			}
 			ctx := cmd.Context()
 
-			answer, ok := rsvpValues[strings.ToLower(args[1])]
+			answer, ok := rsvpAnswers[strings.ToLower(args[1])]
 			if !ok {
 				return fmt.Errorf("answer must be yes, no, or maybe (got %q)", args[1])
 			}
 
-			e, err := fetchEvent(ctx, c, args[0])
-			if err != nil {
+			var guests []guest
+			path := "/api/calendar/events/" + url.PathEscape(args[0]) + "/rsvp"
+			if err := c.PostJSON(ctx, path, map[string]string{"answer": answer}, &guests); err != nil {
 				return err
 			}
-			email, err := myEmail(ctx, c)
-			if err != nil {
-				return err
-			}
-
-			updated := make([]guest, len(e.Guests))
-			copy(updated, e.Guests)
-			found := false
-			for i := range updated {
-				if strings.EqualFold(updated[i].Email, email) {
-					updated[i].RSVP = answer
-					found = true
-				}
-			}
-			if !found {
-				return fmt.Errorf("you (%s) are not on the guest list for %q", email, e.Title)
-			}
-
-			if _, err := client.UpdateRecord[event](ctx, c, eventsCollection, e.ID,
-				map[string]any{"guests": updated}); err != nil {
-				return err
-			}
-			o.Info(cmd.ErrOrStderr(), "replied %s to %q", answer, e.Title)
+			o.Info(cmd.ErrOrStderr(), "replied %s to %s", answer, args[0])
 			return nil
 		},
 	}
-}
-
-// myEmail reads the caller's own address, which is how they are identified in
-// a guest list (the list stores addresses, not user ids).
-func myEmail(ctx context.Context, c *client.Client) (string, error) {
-	userID, err := c.UserID(ctx)
-	if err != nil {
-		return "", err
-	}
-	type userRow struct {
-		Email string `json:"email"`
-	}
-	u, err := client.GetRecord[userRow](ctx, c, "users", userID)
-	if err != nil {
-		return "", err
-	}
-	if u.Email == "" {
-		return "", fmt.Errorf("your account has no email address to match against a guest list")
-	}
-	return u.Email, nil
 }

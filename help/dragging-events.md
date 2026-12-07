@@ -23,5 +23,6 @@ Both gestures snap to the nearest **15 minutes**, and the event stays within the
 
 - **Repeating events** can't be dragged. Open the event and edit its time in the form instead — changing a single occurrence of a series isn't supported here yet.
 - Events on **subscribed (read-only) calendars** can't be moved or resized.
+- Events you can't change can't be dragged: events on a calendar you only view, and events under **Invitations**.
 
 On a touch device, the same gestures work: drag the event body to move it, or drag its bottom edge to resize.

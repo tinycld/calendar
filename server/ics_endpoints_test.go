@@ -21,7 +21,7 @@ import (
 //
 // These are RAW routes: PocketBase evaluates collection rules for
 // /api/collections/... but not for anything bound on e.Router, so the rules
-// proven by tenant_rules_authz_test.go do NOT apply here. Every access
+// proven by shipped_rules_authz_test.go do NOT apply here. Every access
 // decision on these two endpoints is made by the Go in ics_endpoints.go, and
 // these tests are the only thing holding it.
 //

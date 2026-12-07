@@ -17,27 +17,27 @@ import (
 // calendar of its only owner. Both run against the SHIPPED schema (real
 // migrations, so the unique (calendar, user) index is present).
 //
-// The env from setupCalTenantApp: env.owner is the only owner of
+// The env from setupCalRulesApp: env.owner is the only owner of
 // env.calendar, env.member is a viewer on it, env.outsider has no calendar.
 
 type calOffboardEnv struct {
-	*calTenantEnv
+	*calRulesEnv
 	event *core.Record
 	admin *core.Record
 }
 
 func setupCalOffboardApp(t *testing.T) *calOffboardEnv {
 	t.Helper()
-	env := setupCalTenantApp(t)
+	env := setupCalRulesApp(t)
 	offboard.ResetHandlersForTesting()
 	t.Cleanup(offboard.ResetHandlersForTesting)
 	offboard.RegisterHandler("calendar", handOverSoleOwnedCalendars)
 	registerSoleOwnerDeleteGuard(env.app)
 
 	return &calOffboardEnv{
-		calTenantEnv: env,
-		event:        seedAnonEvent(t, env, env.calendar, "Team standup", "default"),
-		admin:        calGuestUser(t, env.app, "t-admin@test.local", "admin"),
+		calRulesEnv: env,
+		event:       seedAnonEvent(t, env, env.calendar, "Team standup", "default"),
+		admin:       calGuestUser(t, env.app, "t-admin@test.local", "admin"),
 	}
 }
 

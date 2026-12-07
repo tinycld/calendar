@@ -259,7 +259,9 @@ func TestAddDefaultsEndToOneHour(t *testing.T) {
 	}
 }
 
-// An all-day event runs to the next midnight, matching how the app stores one.
+// An all-day event stores its LAST day as the end, as the app does: a one-day
+// event starts and ends on the same date. The next midnight would show it on
+// two days.
 func TestAddAllDaySpansTheDay(t *testing.T) {
 	f := book(t)
 	_, c := f.serve()
@@ -271,10 +273,28 @@ func TestAddAllDaySpansTheDay(t *testing.T) {
 	if f.lastCreate["all_day"] != true {
 		t.Errorf("all_day = %v, want true", f.lastCreate["all_day"])
 	}
+	if f.lastCreate["end"] != f.lastCreate["start"] {
+		t.Errorf("all-day end = %v, want the start day %v", f.lastCreate["end"], f.lastCreate["start"])
+	}
+}
+
+// --end on an all-day event names the last day, which may be the first.
+func TestAddAllDayEndIsTheLastDay(t *testing.T) {
+	f := book(t)
+	_, c := f.serve()
+
+	if _, _, err := runCmd(t, c, "calendar", "add", "--calendar", "Work", "--title", "Trip",
+		"--start", "2026-09-01", "--end", "2026-09-03", "--all-day"); err != nil {
+		t.Fatal(err)
+	}
 	start, _ := parseEventTime(str(f.lastCreate["start"]))
 	end, _ := parseEventTime(str(f.lastCreate["end"]))
-	if got := end.Sub(start); got != 24*time.Hour {
-		t.Errorf("all-day duration = %v, want 24h", got)
+	if got := end.Sub(start); got != 48*time.Hour {
+		t.Errorf("all-day span = %v, want the 1st to the 3rd", got)
+	}
+	if _, _, err := runCmd(t, c, "calendar", "add", "--calendar", "Work", "--title", "Day",
+		"--start", "2026-09-01", "--end", "2026-09-01", "--all-day"); err != nil {
+		t.Errorf("a one-day --end was refused: %v", err)
 	}
 }
 
@@ -335,6 +355,14 @@ func TestRSVPUpdatesOnlyMyEntry(t *testing.T) {
 	if _, _, err := runCmd(t, c, "calendar", "rsvp", "evtStandup", "yes"); err != nil {
 		t.Fatal(err)
 	}
+	// The answer goes through the rsvp route; rewriting the guest list with a
+	// PATCH would lose another guest's answer given at the same time.
+	if f.lastPatch != nil {
+		t.Errorf("rsvp patched the event: %v", f.lastPatch)
+	}
+	if f.lastRSVP["answer"] != "yes" {
+		t.Errorf("rsvp route body = %v, want answer yes", f.lastRSVP)
+	}
 
 	guests := f.events["evtStandup"].Guests
 	if len(guests) != 2 {
@@ -351,7 +379,7 @@ func TestRSVPUpdatesOnlyMyEntry(t *testing.T) {
 // "maybe" is the word people type; "tentative" is what the schema stores.
 func TestRSVPMapsAnswers(t *testing.T) {
 	for answer, want := range map[string]string{
-		"yes": "accepted", "no": "declined", "maybe": "tentative",
+		"yes": "accepted", "no": "declined", "maybe": "tentative", "Tentative": "tentative",
 	} {
 		f := book(t)
 		f.events["evtStandup"].Guests = []guest{{Email: "user1@example.com", RSVP: "pending"}}
@@ -387,6 +415,9 @@ func TestRSVPWhenNotInvitedFails(t *testing.T) {
 	}
 	if f.lastPatch != nil {
 		t.Errorf("a refused rsvp still sent a patch: %v", f.lastPatch)
+	}
+	if got := f.events["evtStandup"].Guests; len(got) != 1 || got[0].RSVP != "pending" {
+		t.Errorf("a refused rsvp changed the guest list: %v", got)
 	}
 }
 

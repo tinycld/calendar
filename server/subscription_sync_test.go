@@ -10,7 +10,7 @@ import (
 )
 
 // These tests drive applyFeed — the seam between fetching a subscription feed
-// and writing its events — against the SHIPPED migrations (setupCalTenantApp
+// and writing its events — against the SHIPPED migrations (setupCalRulesApp
 // applies them via rlstest), because both bugs under test live in the schema's
 // interaction with the sync: the ical_uid unique index and the required
 // selects with no schema default. fetchICS is deliberately not involved; it
@@ -92,7 +92,7 @@ func eventUIDs(t *testing.T, app core.App, calID string) map[string]bool {
 // the feed — and UI-created events all carry generated UIDs, so pointing a
 // populated calendar at any feed silently destroyed its contents.
 func TestApplyFeed_PreservesLocalEvents(t *testing.T) {
-	env := setupCalTenantApp(t)
+	env := setupCalRulesApp(t)
 	local := seedUIEvent(t, env.app, env.calendar.Id, env.owner.Id, "mine")
 
 	if err := applyFeed(env.app, env.calendar, feedWith(t, "feed-1@example.com")); err != nil {
@@ -111,7 +111,7 @@ func TestApplyFeed_PreservesLocalEvents(t *testing.T) {
 // Events the SYNC created must still be pruned when they leave the feed —
 // the guard against overcorrecting the preservation fix into never pruning.
 func TestApplyFeed_PrunesDepartedFeedEvents(t *testing.T) {
-	env := setupCalTenantApp(t)
+	env := setupCalRulesApp(t)
 
 	if err := applyFeed(env.app, env.calendar, feedWith(t, "a@example.com", "b@example.com")); err != nil {
 		t.Fatalf("first sync: %v", err)
@@ -134,7 +134,7 @@ func TestApplyFeed_PrunesDepartedFeedEvents(t *testing.T) {
 // second calendar's inserts violated the index, the error was swallowed, and
 // the calendar silently stayed empty while the sync reported success.
 func TestApplyFeed_TwoCalendarsShareAFeed(t *testing.T) {
-	env := setupCalTenantApp(t)
+	env := setupCalRulesApp(t)
 	cal2 := calAuthzCalendar(t, env.app, "Second Cal")
 	calAuthzMember(t, env.app, cal2, env.owner, "owner")
 
@@ -159,7 +159,7 @@ func TestApplyFeed_TwoCalendarsShareAFeed(t *testing.T) {
 // validated save (a user editing the event) rejects on fields they never
 // touched.
 func TestApplyFeed_AppliesEventDefaults(t *testing.T) {
-	env := setupCalTenantApp(t)
+	env := setupCalRulesApp(t)
 
 	if err := applyFeed(env.app, env.calendar, feedWith(t, "min@example.com")); err != nil {
 		t.Fatalf("applyFeed: %v", err)

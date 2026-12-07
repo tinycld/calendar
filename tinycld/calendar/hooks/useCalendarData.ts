@@ -12,6 +12,16 @@ export interface MembershipInfo {
     color: string
 }
 
+/**
+ * Whether the signed-in user may add, change, or delete events on the
+ * calendar: the calendar_events write rules allow owner and editor, and a
+ * subscription's events are overwritten by its next sync.
+ */
+export function canWriteCalendar(calendar: CalendarWithGroup | undefined) {
+    if (!calendar || calendar.subscription_url) return false
+    return calendar.role === 'owner' || calendar.role === 'editor'
+}
+
 export function useCalendarData() {
     const { user } = useAuth()
     const [calendarsCollection] = useStore('calendar_calendars')
@@ -52,6 +62,7 @@ export function useCalendarData() {
                     ...cal,
                     color: membership?.color || cal.color,
                     group,
+                    role: membership?.role,
                 } as CalendarWithGroup
             }),
         [allCalendars, membershipByCalendar]

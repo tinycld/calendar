@@ -137,7 +137,12 @@ export default function CalendarSettingsScreen() {
             <DocumentTitle pkg="Calendar" title={`${calendar.name} settings`} />
             <View className="flex-1 p-5 max-w-[760px] gap-6">
                 <View className="flex-row items-center gap-3">
-                    <Pressable onPress={navigateBack} hitSlop={8}>
+                    <Pressable
+                        onPress={navigateBack}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel="Back to calendar"
+                    >
                         <ArrowLeft size={22} color={fgColor} />
                     </Pressable>
                     <View className="flex-1 gap-0.5">

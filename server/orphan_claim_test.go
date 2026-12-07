@@ -24,7 +24,7 @@ import (
 // shown not to open a way in. One ApiScenario per app (see bootstrap_probe_test.go).
 
 type orphanClaimEnv struct {
-	*calTenantEnv
+	*calRulesEnv
 	orphan *core.Record
 	// ownerRow is the owner's membership on their OWN calendar (env.calendar).
 	ownerRow *core.Record
@@ -32,7 +32,7 @@ type orphanClaimEnv struct {
 
 func setupOrphanClaimApp(t *testing.T) *orphanClaimEnv {
 	t.Helper()
-	env := setupCalTenantApp(t)
+	env := setupCalRulesApp(t)
 	registerOwnerMembershipBootstrap(env.app)
 	orphan := calAuthzCalendar(t, env.app, "ORPHAN-CLAIM")
 	seedAnonEvent(t, env, orphan, "ORPHAN-CLAIM-EVENT", "private")
@@ -42,7 +42,7 @@ func setupOrphanClaimApp(t *testing.T) *orphanClaimEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &orphanClaimEnv{calTenantEnv: env, orphan: orphan, ownerRow: ownerRow}
+	return &orphanClaimEnv{calRulesEnv: env, orphan: orphan, ownerRow: ownerRow}
 }
 
 func requireStillOrphan(t *testing.T, env *orphanClaimEnv) {

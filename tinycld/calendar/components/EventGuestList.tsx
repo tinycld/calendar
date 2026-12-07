@@ -1,6 +1,7 @@
 import { useThemeColor } from '@tinycld/core/lib/use-app-theme'
 import { Check, HelpCircle, X as XIcon } from 'lucide-react-native'
-import { Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
+import { rsvpLabel } from '../lib/guests'
 import type { EventGuest } from '../types'
 
 function getInitials(name: string): string {
@@ -23,7 +24,7 @@ function RsvpIcon({ rsvp }: { rsvp: EventGuest['rsvp'] }) {
     return null
 }
 
-export function EventGuestList({ guests }: EventGuestListProps) {
+export function EventGuestList({ guests, onRemove }: EventGuestListProps) {
     if (guests.length === 0) {
         return (
             <View className="p-4">
@@ -41,47 +42,100 @@ export function EventGuestList({ guests }: EventGuestListProps) {
             </Text>
 
             {guests.map(guest => (
-                <View key={guest.email} className="flex-row items-center gap-2.5 py-1.5 px-1">
-                    <View className="size-8 rounded-full items-center justify-center bg-accent">
-                        <Text
-                            className="text-accent-foreground"
-                            style={{ fontSize: 12, fontWeight: '600' }}
-                        >
-                            {getInitials(guest.name)}
-                        </Text>
-                    </View>
-                    <View className="flex-1">
-                        <View className="flex-row items-center gap-1.5">
-                            <Text
-                                className="text-foreground"
-                                style={{ fontSize: 14, fontWeight: '500' }}
-                                numberOfLines={1}
-                            >
-                                {guest.name}
-                            </Text>
-                            {guest.role === 'organizer' && (
-                                <Text className="text-muted-foreground" style={{ fontSize: 11 }}>
-                                    Organizer
-                                </Text>
-                            )}
-                        </View>
-                        <View className="flex-row items-center gap-1">
-                            <Text
-                                className="flex-1 text-muted-foreground"
-                                style={{ fontSize: 12 }}
-                                numberOfLines={1}
-                            >
-                                {guest.email}
-                            </Text>
-                            <RsvpIcon rsvp={guest.rsvp} />
-                        </View>
-                    </View>
-                </View>
+                <GuestRow key={guest.email} guest={guest} onRemove={onRemove} />
             ))}
         </View>
     )
 }
 
+function GuestRow({ guest, onRemove }: { guest: EventGuest; onRemove?: (email: string) => void }) {
+    // The CLI and most CalDAV clients send an address with no name.
+    const displayName = guest.name || guest.email
+    const status = rsvpLabel(guest.rsvp)
+    return (
+        <View
+            className="flex-row items-center gap-2.5 py-1.5 px-1"
+            testID="event-guest-row"
+            accessibilityLabel={`${guest.email}: ${status}`}
+        >
+            <View className="size-8 rounded-full items-center justify-center bg-accent">
+                <Text
+                    className="text-accent-foreground"
+                    style={{ fontSize: 12, fontWeight: '600' }}
+                >
+                    {getInitials(displayName)}
+                </Text>
+            </View>
+            <View className="flex-1">
+                <View className="flex-row items-center gap-1.5">
+                    <Text
+                        className="flex-shrink text-foreground"
+                        style={{ fontSize: 14, fontWeight: '500' }}
+                        numberOfLines={1}
+                    >
+                        {displayName}
+                    </Text>
+                    <OrganizerTag isVisible={guest.role === 'organizer'} />
+                </View>
+                <View className="flex-row items-center gap-1">
+                    <SecondaryEmail isVisible={!!guest.name} email={guest.email} />
+                    <RsvpIcon rsvp={guest.rsvp} />
+                    <Text className="text-muted-foreground" style={{ fontSize: 12 }}>
+                        {status}
+                    </Text>
+                </View>
+            </View>
+            <RemoveGuestButton email={guest.email} onRemove={onRemove} />
+        </View>
+    )
+}
+
+function OrganizerTag({ isVisible }: { isVisible: boolean }) {
+    if (!isVisible) return null
+    return (
+        <Text className="text-muted-foreground" style={{ fontSize: 11 }}>
+            Organizer
+        </Text>
+    )
+}
+
+function SecondaryEmail({ isVisible, email }: { isVisible: boolean; email: string }) {
+    if (!isVisible) return null
+    return (
+        <Text
+            className="flex-shrink text-muted-foreground"
+            style={{ fontSize: 12 }}
+            numberOfLines={1}
+        >
+            {email} ·
+        </Text>
+    )
+}
+
+function RemoveGuestButton({
+    email,
+    onRemove,
+}: {
+    email: string
+    onRemove?: (email: string) => void
+}) {
+    const mutedColor = useThemeColor('muted-foreground')
+    if (!onRemove) return null
+    return (
+        <Pressable
+            onPress={() => onRemove(email)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${email}`}
+            className="p-1"
+        >
+            <XIcon size={16} color={mutedColor} />
+        </Pressable>
+    )
+}
+
 interface EventGuestListProps {
     guests: EventGuest[]
+    /** When given, each row gets a remove button (the editor). */
+    onRemove?: (email: string) => void
 }

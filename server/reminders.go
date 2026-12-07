@@ -144,7 +144,7 @@ func checkReminders(app core.App, from, now time.Time) (time.Time, bool) {
 				continue
 			}
 
-			notifyReminderMembers(app, event, reminderMinutes)
+			notifyReminderMembers(app, event, reminderMinutes, occStart)
 		}
 	}
 	return windowEnd, true
@@ -208,39 +208,29 @@ func expandOccurrenceStarts(
 	return r.Between(now, lookahead, true), nil
 }
 
-func notifyReminderMembers(app core.App, event *core.Record, reminderMinutes float64) {
-	calendarID := event.GetString("calendar")
+// notifyReminderMembers sends the reminder of the occurrence starting at
+// occurrenceStart; the link opens that occurrence's day.
+func notifyReminderMembers(app core.App, event *core.Record, reminderMinutes float64, occurrenceStart time.Time) {
 	title := event.GetString("title")
 
-	members, err := app.FindRecordsByFilter(
-		"calendar_members",
-		"calendar = {:calendarId}",
-		"",
-		0,
-		0,
-		map[string]any{"calendarId": calendarID},
-	)
-	if err != nil {
-		app.Logger().Warn("calendar/reminders: failed to query members",
-			"calendar", calendarID, "error", err)
-		return
-	}
-
-	for _, member := range members {
-		userID := member.GetString("user")
-		if userID == "" {
-			continue
-		}
-
+	for _, userID := range reminderRecipients(app, event) {
 		notify.NotifyUser(app, notify.NotifyParams{
 			UserID:  userID,
 			Type:    "calendar_reminder",
 			Package: "calendar",
 			Title:   title,
 			Body:    fmt.Sprintf("Starts in %.0f minutes", reminderMinutes),
-			URL:     fmt.Sprintf("/calendar/%s", event.Id),
+			URL:     eventURL(event.Id, occurrenceStart),
 		})
 	}
+}
+
+// reminderRecipients lists the users told about an event's reminder: the
+// members of its calendar who may read its details, and the invited guests
+// who are users here. The reminder carries the title, so a member who sees a
+// private event only as busy gets none; a guest always sees the details.
+func reminderRecipients(app core.App, event *core.Record) []string {
+	return eventAudience(app, event)
 }
 
 func cleanExpiredReminderEntries(app core.App) {

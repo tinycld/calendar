@@ -4,7 +4,7 @@ go 1.27.1
 
 require (
 	github.com/emersion/go-ical v0.0.0-20240127095438-fc1c9d8fb2b6
-	github.com/emersion/go-webdav v0.7.0
+	github.com/emersion/go-webdav v0.7.0 // indirect
 	github.com/getsentry/sentry-go v0.44.1
 	github.com/google/uuid v1.6.0
 	ganigeorgiev.com/pocketbase/pocketbase v0.40.4

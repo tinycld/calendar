@@ -46,6 +46,7 @@ type fakeCalendar struct {
 	// body the command built.
 	lastCreate map[string]any
 	lastPatch  map[string]any
+	lastRSVP   map[string]any
 	deleted    []string
 
 	// Export/import transcripts.
@@ -236,6 +237,38 @@ func (f *fakeCalendar) serve() (*httptest.Server, *client.Client) {
 			e.Guests = guests
 		}
 		json.NewEncoder(w).Encode(e)
+	})
+
+	// The rsvp route, as the server behaves: it changes the caller's own entry
+	// (user1@example.com, matched case-insensitively) and refuses with 403 when
+	// the caller is not on the list.
+	mux.HandleFunc("POST /api/calendar/events/{id}/rsvp", func(w http.ResponseWriter, r *http.Request) {
+		e, ok := f.events[r.PathValue("id")]
+		if !ok {
+			notFound(w)
+			return
+		}
+		body := decodeBody(r)
+		f.lastRSVP = body
+		stored, ok := map[string]string{"yes": "accepted", "no": "declined", "maybe": "tentative"}[str(body["answer"])]
+		if !ok {
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(map[string]string{"message": "bad answer"})
+			return
+		}
+		found := false
+		for i := range e.Guests {
+			if strings.EqualFold(e.Guests[i].Email, "user1@example.com") {
+				e.Guests[i].RSVP = stored
+				found = true
+			}
+		}
+		if !found {
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(map[string]string{"message": "You are not on this event's guest list."})
+			return
+		}
+		json.NewEncoder(w).Encode(e.Guests)
 	})
 
 	mux.HandleFunc("DELETE /api/collections/calendar_events/records/{id}", func(w http.ResponseWriter, r *http.Request) {

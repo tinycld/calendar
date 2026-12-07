@@ -1,5 +1,7 @@
 import { toDateString } from '../hooks/useCalendarNavigation'
+import type { EventGuest } from '../types'
 import type { EventFormValues } from './event-schema'
+import { toGuestDrafts } from './guests'
 
 interface FormSeedSource {
     event:
@@ -13,6 +15,7 @@ interface FormSeedSource {
               busy_status: EventFormValues['busy_status']
               visibility: EventFormValues['visibility']
               reminder: number
+              guests: EventGuest[]
           }
         | undefined
     startDate: Date
@@ -47,6 +50,7 @@ export function buildFormSeed({
             busy_status: 'busy',
             visibility: 'default',
             reminderMinutes: 30,
+            guests: [],
         }
     }
     return {
@@ -60,5 +64,6 @@ export function buildFormSeed({
         busy_status: event.busy_status,
         visibility: event.visibility,
         reminderMinutes: event.reminder,
+        guests: toGuestDrafts(event.guests),
     }
 }

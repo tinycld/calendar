@@ -10,40 +10,38 @@ import (
 	"tinycld.org/core/rlstest"
 )
 
-// The tenant bootstrap path, end to end: shipped migrations + the package's
+// The owner bootstrap path, end to end: shipped migrations + the package's
 // real pb-hooks + the ONE piece of feature Go the bootstrap depends on
-// (registerOwnerMembershipBootstrap), which a tenant now runs because
-// calendar's Go links into serve-org via the pinned menu
-// (hosting/docs/SCOPE-tenant-feature-go.md; the interim pb-hook that used to
-// duplicate it was deleted when that landed).
+// (registerOwnerMembershipBootstrap), which every build that links calendar's
+// Go runs (the interim pb-hook that used to duplicate it has been deleted).
 //
 // The specific question here: calendar_members' restored owner-check
 // createRule cannot admit the FIRST membership on a new calendar — there is no
 // owner yet to check against. Something privileged must write it; that is the
-// Go hook bound below, in the single-org app and a tenant alike.
-func setupCalTenantWithHooks(t *testing.T) (*tests.TestApp, *core.Record, string) {
+// Go hook bound below.
+func setupCalRulesWithHooks(t *testing.T) (*tests.TestApp, *core.Record, string) {
 	t.Helper()
 	app := calMigrated.NewApp(t)
 	// The migrations are already in the template; only the hooks remain.
 	rlstest.ApplyWithHooks(t, app, rlstest.MigrationsDir(t, "../pb-hooks"))
 
-	// The tenant links calendar's Go; this is the hook the bootstrap rides on.
+	// The build links calendar's Go; this is the hook the bootstrap rides on.
 	registerOwnerMembershipBootstrap(app)
 
-	user := calGuestUser(t, app, "tenant-creator@test.local", "member")
+	user := calGuestUser(t, app, "calendar-creator@test.local", "member")
 	return app, user, calAuthzToken(t, user)
 }
 
-// A tenant user creates a calendar and ends up OWNING it — the property the
+// A signed-in user creates a calendar and ends up OWNING it — the property the
 // restored rule breaks on its own and the Go bootstrap hook restores.
 //
 // Without the hook this calendar comes out with zero members: owned by nobody,
 // manageable by nobody (proven by bootstrap_probe_test.go).
-func TestCalTenantHooks_CalendarCreatorGetsOwnerMembership(t *testing.T) {
-	app, user, token := setupCalTenantWithHooks(t)
+func TestCalOwnerBootstrap_CalendarCreatorGetsOwnerMembership(t *testing.T) {
+	app, user, token := setupCalRulesWithHooks(t)
 
 	(&tests.ApiScenario{
-		Name:                  "tenant user creates a calendar",
+		Name:                  "signed-in user creates a calendar",
 		Method:                http.MethodPost,
 		URL:                   "/api/collections/calendar_calendars/records",
 		Body:                  strings.NewReader(`{"name":"Hooked Cal","color":"blue"}`),
@@ -65,7 +63,7 @@ func TestCalTenantHooks_CalendarCreatorGetsOwnerMembership(t *testing.T) {
 			}
 			if len(rows) != 1 {
 				t.Fatalf("expected exactly 1 owner membership, got %d — "+
-					"a tenant calendar with no members is manageable by nobody", len(rows))
+					"a calendar with no members is manageable by nobody", len(rows))
 			}
 			if got := rows[0].GetString("user"); got != user.Id {
 				t.Fatalf("membership belongs to %q, want the creator %q", got, user.Id)
@@ -81,8 +79,8 @@ func TestCalTenantHooks_CalendarCreatorGetsOwnerMembership(t *testing.T) {
 // calendars as a superuser and writes the memberships it wants itself; the hook
 // must not try to add one, which failed validation and logged a warning per
 // calendar.
-func TestCalTenantHooks_SuperuserCreateAttemptsNoMembership(t *testing.T) {
-	app, _, _ := setupCalTenantWithHooks(t)
+func TestCalOwnerBootstrap_SuperuserCreateAttemptsNoMembership(t *testing.T) {
+	app, _, _ := setupCalRulesWithHooks(t)
 
 	superuser, err := app.FindAuthRecordByEmail(core.CollectionNameSuperusers, "test@example.com")
 	if err != nil {
@@ -114,8 +112,8 @@ func TestCalTenantHooks_SuperuserCreateAttemptsNoMembership(t *testing.T) {
 
 // And the hook must not become a new way in. It bootstraps the CREATOR's own
 // membership only; the takeover the rule exists to stop stays stopped.
-func TestCalTenantHooks_OutsiderStillCannotSelfGrantOwnership(t *testing.T) {
-	app, _, _ := setupCalTenantWithHooks(t)
+func TestCalOwnerBootstrap_OutsiderStillCannotSelfGrantOwnership(t *testing.T) {
+	app, _, _ := setupCalRulesWithHooks(t)
 
 	victim := calGuestUser(t, app, "victim@test.local", "member")
 	attacker := calGuestUser(t, app, "attacker@test.local", "member")

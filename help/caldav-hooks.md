@@ -41,6 +41,8 @@ Restart the server to pick up changes.
 | `canRead` | each event fetched or listed | `slug`, `id`, `calendarId`, `icalUid`, `userId` | return `false` to hide it |
 | `filterList` | each calendar listing | `slug`, `calendarId`, `userId`, `items` (the iCal UIDs) | return the UIDs to keep |
 
+`calendarId` is always the id of the calendar the event belongs to. That holds for the read-only **Invitations** calendar too: `canRead` and `filterList` run once per real calendar of the invited events, so a hook that hides one calendar's events hides them there as well. Writes to **Invitations** are refused before any hook runs.
+
 `isCreate` distinguishes a new event from an update to an existing one, so you can allow edits while refusing new entries (or the reverse).
 
 The message you throw reaches the server log, so make it explain the rule.
@@ -105,6 +107,6 @@ caldavHook({
 })
 ```
 
-## Hosted deployments
+## Servers in separate processes
 
-Under the hosting router each server runs in its own process. Those processes run the same package TypeScript with the same bindings, so **`caldavHook` works identically there** — the router materializes your server's hook files and the process registers them at boot. The rest of CalDAV, including all of its access checks, is likewise identical in both deployment shapes.
+A deployment can run each server in its own process. Those processes run the same package TypeScript with the same bindings, so **`caldavHook` works identically there** — each process registers your server's hook files at boot. The rest of CalDAV, including all of its access checks, is likewise identical in both deployment shapes.

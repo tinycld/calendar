@@ -18,6 +18,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { CalendarList } from './components/CalendarList'
 import { EventSourceToggles } from './components/EventSourceToggles'
+import { InvitationsToggle } from './components/InvitationsToggle'
 import { MiniCalendar } from './components/MiniCalendar'
 import { SubscriptionDialog } from './components/SubscriptionDialog'
 import { useVisibleCalendars } from './hooks/useCalendarEvents'
@@ -54,8 +55,9 @@ function CalendarSidebarInner(_props: CalendarSidebarProps) {
 
     const selectedDate = useMemo(() => parseDate(date), [date])
 
+    // dismissTo, never push: see `navigate` in hooks/useCalendarView.ts.
     const handleDateSelect = (d: Date) => {
-        router.push(orgHref('calendar', { view: view ?? 'week', date: toDateString(d) }))
+        router.dismissTo(orgHref('calendar', { view: view ?? 'week', date: toDateString(d) }))
         if (isMobile) setTimeout(() => setDrawerOpen(false), 500)
     }
 
@@ -64,7 +66,9 @@ function CalendarSidebarInner(_props: CalendarSidebarProps) {
     }
 
     const handleViewModeSelect = (mode: ViewMode) => {
-        router.push(orgHref('calendar', { view: mode, date: date ?? toDateString(new Date()) }))
+        router.dismissTo(
+            orgHref('calendar', { view: mode, date: date ?? toDateString(new Date()) })
+        )
     }
 
     const refreshMutation = useMutation({
@@ -140,6 +144,7 @@ function CalendarSidebarInner(_props: CalendarSidebarProps) {
                 onDeleteCalendar={handleDeleteCalendar}
                 onOpenSettings={handleOpenSettings}
             />
+            <InvitationsToggle />
 
             <SidebarDivider />
 

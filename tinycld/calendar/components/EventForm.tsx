@@ -10,25 +10,12 @@ import { MapPin } from 'lucide-react-native'
 import type { Control, FieldErrors } from 'react-hook-form'
 import { Controller } from 'react-hook-form'
 import { View } from 'react-native'
+import type { EventFormValues } from '../lib/event-schema'
 import type { CalendarWithGroup } from '../types'
 import { RecurrencePicker } from './RecurrencePicker'
 
 interface EventFormProps {
-    control: Control<{
-        title: string
-        description: string
-        location: string
-        startDate: string
-        startTime: string
-        endDate: string
-        endTime: string
-        all_day: boolean
-        recurrence: string
-        calendar: string
-        busy_status: 'busy' | 'free'
-        visibility: 'default' | 'public' | 'private'
-        reminderMinutes: number
-    }>
+    control: Control<EventFormValues>
     errors: FieldErrors
     isSubmitted: boolean
     calendars: CalendarWithGroup[]

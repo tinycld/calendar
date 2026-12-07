@@ -36,7 +36,7 @@ onRecordCreate((e) => {
 }, 'calendar_events')
 
 // Example CalDAV interception, commented out. Uncomment and edit to make
-// the /calendar CalDAV endpoint enforce something the schema cannot express.
+// the /dav/calendar CalDAV endpoint enforce something the schema cannot express.
 //
 // caldavHook({
 //     // Refuse writes to a frozen calendar. A thrown error rejects the PUT.

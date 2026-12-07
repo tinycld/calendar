@@ -27,11 +27,30 @@ var ftsConfig = fts.Config{
 	},
 	// An event is visible to the members of its calendar, which is the same
 	// membership shape boards uses: calendar_members(calendar, user).
+	//
+	// A private event is a hit only for its creator, the calendar's owners
+	// and editors, and its invited guests (Invited below): the readers who
+	// see its details (privacy.go). A hit alone would tell anyone else that
+	// its text matched.
 	Scope: fts.MemberScope{
 		Table:       "calendar_members",
 		MemberField: "calendar",
 		UserField:   "user",
 		RecordField: "calendar",
+		Private: &fts.PrivateRows{
+			Field:      "visibility",
+			Value:      visibilityPrivate,
+			OwnerField: "created_by",
+			RoleField:  "role",
+			Roles:      []string{"owner", "editor"},
+		},
+		// An invited guest finds the event too, private or not, without a
+		// membership (guests.go keeps the address rows).
+		Invited: &fts.InvitedRows{
+			Table:       guestsCollection,
+			RecordField: "event",
+			EmailField:  "email",
+		},
 	},
 	Output: []fts.OutputColumn{
 		{Name: "title"},
