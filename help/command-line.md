@@ -47,6 +47,10 @@ tinycld calendar show evt123             # one event, every field and guest
 
 The range is half-open: an event starting exactly at `--to` is not included.
 
+Without `--calendar`, `agenda` and `events` also show the events you are
+invited to on calendars you are not a member of. Their CALENDAR column is
+empty, because you cannot see that calendar.
+
 ## Adding and removing events
 
 ```

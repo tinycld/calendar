@@ -147,7 +147,8 @@ func fetchEvent(ctx context.Context, c *client.Client, id string) (event, error)
 // eventsBetween reads the caller's events in a half-open window [from, to).
 //
 // Unscoped by calendar on purpose: the list rule already limits the rows to
-// calendars the caller belongs to, and an agenda spanning every calendar is
+// calendars the caller belongs to plus events the caller is invited to (whose
+// calendar the caller may not read, so it has no name), and an agenda spanning every calendar is
 // what a person means by "what's next". Pass calendarID to narrow it.
 func eventsBetween(
 	ctx context.Context,

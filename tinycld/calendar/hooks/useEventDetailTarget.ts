@@ -6,8 +6,8 @@ import { useCalendarView } from './useCalendarView'
  * Which event the detail popover shows, and how to close it.
  *
  * An event pressed on the grid comes from the UI store. An event named in the
- * URL (`/a/calendar?date=YYYY-MM-DD&event=<id>`, the link a notification
- * carries) shows while nothing else is open over the grid; `date` already
+ * URL (`/a/calendar?date=YYYY-MM-DD&event=<id>`; a notification link also
+ * carries `view=day`) shows while nothing else is open over the grid; `date` already
  * moves the grid to that day (useCalendarView). Closing drops `event` from the
  * URL, so a reload does not open it again. A link has no press point to
  * anchor to, so the popover drops from the top of the window (a sheet on a

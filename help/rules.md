@@ -13,7 +13,10 @@ actions.
 ## When an event is added
 
 The trigger **An event is added** fires for every new event on any calendar you
-belong to — not only events you created yourself. You can filter on title,
+belong to — not only events you created yourself. It also fires for an event
+you are invited to as a guest, also on a calendar you do not belong to. It does
+not fire for a private event whose details you cannot see (you are a viewer of
+its calendar, did not create it, and are not a guest). You can filter on title,
 location, start, end, all-day, which calendar it landed on, and whether it came
 from a subscribed feed.
 
@@ -30,7 +33,9 @@ stays quiet through ordinary edits.
 
 **An event is removed** fires when an event is deleted.
 
-Both cover every event on a calendar you belong to, not only ones you created.
+Both cover the same events as **An event is added**: every event on a calendar
+you belong to and every event you are invited to, but not a private event whose
+details you cannot see.
 
 ## When a subscribed feed stops working
 
@@ -50,7 +55,7 @@ date, you say how far ahead it should start:
 - **Starts in (days)** — 0 for today, 1 for tomorrow, and so on.
 - **Duration (minutes)** — defaults to 30.
 - **All day** — anchors the event to midnight UTC of that day rather than the
-  current time.
+  current time. The event lasts that one day, and the duration is ignored.
 - **Remind before (minutes)** — sends the usual event reminder. 0 or empty
   sets no reminder.
 

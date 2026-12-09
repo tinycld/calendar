@@ -39,8 +39,9 @@ func calendarURL() string {
 	return approutes.Href("calendar")
 }
 
-// calendarSettingsURL opens one calendar's settings, where a subscription's
-// URL and last error are shown.
+// calendarSettingsURL opens one calendar's settings & sharing screen. That
+// screen does not show a subscription's URL or last error; the calendar's
+// sidebar menu and the calendar list do (CalendarMenu.tsx, CalendarList.tsx).
 func calendarSettingsURL(calendarID string) string {
 	return approutes.Href("calendar/settings/" + url.PathEscape(calendarID))
 }
