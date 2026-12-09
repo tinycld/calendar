@@ -42,11 +42,9 @@ Four triggers and one action, published to the automation-rules engine:
 
 Rules are declared with `automation: { definitions: 'automation' }` in `manifest.ts` plus a `"./automation"` entry in the `package.json` exports map; the catalog lives in `tinycld/calendar/automation.ts`. In-app help is `help/rules.md`. See [Automation rules](https://tinycld.org/docs/automation-rules) and [the automation anatomy reference](https://tinycld.org/docs/anatomy/automation).
 
-## Upgrade note: all-day event ends
+## All-day event ends
 
-An all-day event's `end` is its last day (a one-day event starts and ends on the same date). The CalDAV field map sets `AllDayEndInclusive` (`server/register.go`), so CalDAV, the ICS export, and the ICS import convert at the boundary: DTEND is the stored last day plus one day, and a DTEND that comes in is stored as one day earlier.
-
-Migration `1830000013` removes the extra day from the all-day events that a subscription imported. It does not change other rows. An all-day event that a CalDAV client, the ICS import, or an older `tinycld cal add --all-day` wrote before this version can still hold the day after as its end. Such an event shows one day too long, in the app and in CalDAV clients. To fix it, edit the event's end date.
+An all-day event's `end` is its last day (a one-day event starts and ends on the same date). The CalDAV field map sets `AllDayEndInclusive` (`server/register.go`), so CalDAV, the ICS export, and the ICS import convert at the boundary: DTEND is the stored last day plus one day, and a DTEND that comes in is stored as one day earlier. Migration `1830000013` removes the extra day from the all-day events that a subscription imported.
 
 ## Protocol
 
