@@ -1,4 +1,4 @@
-import { readableTextColor } from '@tinycld/core/lib/color-utils'
+import { readableForegroundFor } from '@tinycld/core/lib/avatar'
 
 // Calendars store a raw hex colour, like labels and calc cells, rather than a
 // name from a fixed palette. CalDAV is why: a client sets calendar-color to an
@@ -48,10 +48,11 @@ export function normalizeCalendarColor(color: string | undefined | null): string
 
 export function getCalendarColor(color: string | undefined | null) {
     const bg = normalizeCalendarColor(color)
-    // Derived rather than always-white: white on a pale swatch (banana) is
-    // unreadable, and now that any hex can arrive the contrast has to be
-    // computed instead of assumed.
-    return { bg, text: readableTextColor(bg) }
+    // Event text sits on a SOLID fill of bg, so it must contrast with bg:
+    // white is unreadable on a pale swatch (banana), near-black on a dark one.
+    // readableTextColor is for text on a pale tint of its own colour; it
+    // returns a dark bg unchanged, which made every title invisible.
+    return { bg, text: readableForegroundFor(bg) }
 }
 
 export function getCalendarColorResolved(color: string | undefined | null) {
