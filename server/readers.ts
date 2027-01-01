@@ -1,4 +1,4 @@
-// The people whom the values of an event permit to read it. No object of `ferrobase:server`: a test gives a db of its own
+// The people whom the values of an event permit to read it
 import type { ReadDb } from 'ferrobase:server'
 import { and, eq, isNull, not } from '@ferrobase/client/filter'
 import { fields } from './ferrobase-fields.ts'
@@ -64,20 +64,4 @@ export async function membersWhoRead(
             .filter(row => !isPrivate || row.role !== 'viewer' || row.user === event.created_by)
             .map(row => row.user),
     ]
-}
-
-/**
- * Those of `people` who still may read the event. For a send: the audience was read before its transaction, and the
- * event or the calendar can have changed since.
- */
-export async function stillReaders(
-    db: ReadDb,
-    eventId: string,
-    event: EventReaders,
-    people: readonly string[]
-): Promise<string[]> {
-    const members = await membersWhoRead(db, event)
-    if (members.length === 0) return []
-    const now = new Set([...members, ...(await guestUsersOf(db, eventId))])
-    return people.filter(id => now.has(id))
 }

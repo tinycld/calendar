@@ -238,10 +238,11 @@ hooks.beforeCommit(MEMBERS, async ({ changes, user }) => {
     for (const [id, users] of byRecord(removed)) {
         await notifications.withdrawNotifications({ collection: CALENDARS, id }, users)
     }
-    await recheck(
-        'user',
-        removed.map(row => row.user)
+    // A viewer reads no private event, so a member who is now a viewer can lose notifications too
+    const lowered = changes.flatMap(({ record, old }) =>
+        record?.role === 'viewer' && old !== null && old.role !== 'viewer' ? [record.user] : []
     )
+    await recheck('user', [...removed.map(row => row.user), ...lowered])
 })
 
 hooks.beforeCommit(GUESTS, async ({ changes, db }) => {

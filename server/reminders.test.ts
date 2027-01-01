@@ -10,6 +10,7 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { MOST_EVENTS_IN_A_WRITE } from '../shared/write-limits'
 import { type ServerWithDatabase, startWithDatabase } from '../tests/server-database'
 import {
     CALENDARS,
@@ -347,6 +348,22 @@ describe('a due reminder', () => {
         expect(reached(event)).toEqual(idsOf(owner, invited))
     })
 
+    test('a member who becomes a viewer loses the reminders of private events', async () => {
+        const { owner, calendar, join } = await team(clients)
+        const editor = await join('editor')
+        const secret = await insert(owner, EVENTS, soon(calendar, { visibility: 'private' }))
+        const open = await insert(owner, EVENTS, soon(calendar))
+        await makeDue(secret)
+        await makeDue(open)
+        await runJob()
+        expect(reached(secret)).toEqual(idsOf(owner, editor))
+
+        await update(owner, MEMBERS, editor.membership, { role: 'viewer' })
+        await settleJobs(server)
+        expect(reached(secret)).toEqual(idsOf(owner))
+        expect(reached(open)).toEqual(idsOf(owner, editor))
+    })
+
     test('an event that becomes private takes the reminders of its viewers away', async () => {
         const { owner, calendar, manager, editor, join } = await everyRole()
         const invited = await join('viewer')
@@ -514,8 +531,8 @@ describe('one write of old series with COUNT', () => {
     test.each([
         { count: 20, rule: 'FREQ=DAILY;COUNT=99999', years: 49 },
         { count: 100, rule: 'FREQ=DAILY;COUNT=5000', years: 10 },
-        { count: 500, rule: 'FREQ=DAILY;COUNT=5000', years: 3 },
-        { count: 500, rule: 'FREQ=WEEKLY;COUNT=5000', years: 20 },
+        { count: MOST_EVENTS_IN_A_WRITE, rule: 'FREQ=DAILY;COUNT=5000', years: 3 },
+        { count: MOST_EVENTS_IN_A_WRITE, rule: 'FREQ=WEEKLY;COUNT=5000', years: 20 },
     ])('$count x $rule, $years years old, is computed in the write', async input => {
         const { owner, calendar } = await ownCalendar()
         const start = inDays(1) - input.years * YEAR
@@ -525,6 +542,93 @@ describe('one write of old series with COUNT', () => {
         await writeAll(owner, events)
         expect(rowsOfCalendar(calendar)).toHaveLength(input.count)
         expect(notComputed(calendar)).toBe(0)
+    })
+})
+
+// A hand-made rule: no position above 5 is in a month, and each of its many days makes the walk longer
+const HOSTILE = `FREQ=MONTHLY;COUNT=999999;BYDAY=${['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
+    .flatMap(day =>
+        Array.from({ length: 48 }, (_, index) => {
+            const position = index + 6
+            const long = String(position).padStart(2, '0')
+            return [
+                `${position}`,
+                `+${position}`,
+                long,
+                `+${long}`,
+                `-${position}`,
+                `-${long}`,
+            ].map(spelled => `${spelled}${day}`)
+        }).flat()
+    )
+    .join(',')}`
+
+const pendingRow = (event: { id: string }) =>
+    withDatabase(database =>
+        database
+            .prepare(
+                'SELECT occurrence, tried FROM calendar_event_reminders WHERE event = ? AND occurrence = 0'
+            )
+            .get(event.id)
+    )
+
+/** A reminder of another person that is due now. */
+async function dueOfAnother() {
+    const { owner, calendar } = await ownCalendar()
+    const event = await insert(owner, EVENTS, soon(calendar))
+    await makeDue(event)
+    return { owner, event }
+}
+
+/** Puts the pending row of the event before each other row. */
+async function first(event: { id: string }) {
+    const found = reminderOf(event)
+    if (found === null) throw new Error('the event has no reminder')
+    await server.records.update(REMINDERS, found.id, {
+        at: (await server.clock.now()) - 5 * MINUTE,
+        occurrence: 0,
+    })
+}
+
+describe('one bad row', () => {
+    test('a series above the bound of the job gets no reminder, and stops no other', async () => {
+        const { owner, calendar } = await ownCalendar()
+        const start = inDays(1) - 49 * YEAR
+        const hostile = await insert(
+            owner,
+            EVENTS,
+            soon(calendar, { start, ends: start + HOUR, recurrence: HOSTILE })
+        )
+        await first(hostile)
+        const other = await dueOfAnother()
+        await runJob()
+        expect(reached(other.event)).toEqual(idsOf(other.owner))
+        expect(await storedReminder(hostile)).toBeNull()
+    })
+
+    test('a row whose computation throws stops no other, and is not first again', async () => {
+        const { owner, calendar } = await ownCalendar()
+        const bad = await insert(owner, EVENTS, soon(calendar))
+        const good = await insert(owner, EVENTS, soon(calendar))
+        await first(bad)
+        await first(good)
+        const other = await dueOfAnother()
+        withDatabase(database =>
+            database.exec(`
+                CREATE TRIGGER test_bad BEFORE UPDATE OF occurrence ON calendar_event_reminders
+                WHEN new.event = '${bad.id}'
+                BEGIN SELECT RAISE(ABORT, 'test'); END;
+            `)
+        )
+        await runJob()
+        expect(reached(other.event)).toEqual(idsOf(other.owner))
+        expect(pendingRow(good)).toBeUndefined()
+        // The mark of the try puts it behind each row that has none
+        expect(pendingRow(bad)?.tried).toBeGreaterThan(0)
+
+        withDatabase(database => database.exec('DROP TRIGGER test_bad'))
+        await runJob()
+        expect(pendingRow(bad)).toBeUndefined()
     })
 })
 

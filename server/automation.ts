@@ -205,8 +205,6 @@ provideAutomation('calendar', definitions, {
                 const reminder = wholeNumber(params.reminder_minutes, 0, MOST_MINUTES)
                 const event = {
                     calendar: target,
-                    // The hooks of a job get no user, so no hook names the creator
-                    created_by: owner.id,
                     title: params.title?.trim() || '(untitled)',
                     description: params.description ?? '',
                     ...timesOf(params, Date.now()),
@@ -215,7 +213,10 @@ provideAutomation('calendar', definitions, {
                     ical_uid: crypto.randomUUID(),
                 }
                 // With the rules of the person, and with the mark of the rule, which stops rules that start each other
-                await write(tx => tx.create(EVENTS, event))
+                const made = await write(tx => tx.create(EVENTS, event))
+                // A job has no caller, so a write with the rules of a user gets no author (`author.ts`). The rules
+                // permitted the event, so the server itself names the person
+                await db.update(EVENTS, made.id, { created_by: owner.id }, { record: false })
             },
         },
     },

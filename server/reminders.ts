@@ -1,11 +1,11 @@
 // The table of the next reminder of each event, and the job that sends the due ones
 import { type AdminDb, cron, hooks, jobs, log, type Tx } from 'ferrobase:server'
-import { and, eq, gt, inList, lte, or } from '@ferrobase/client/filter'
+import { and, eq, inList, isNull, lt, lte, not, or } from '@ferrobase/client/filter'
 // By the package name: the app imports these files too, and a relative import would make them server code
 import { eventPath, titleOf } from '@tinycld/calendar/shared/links'
 import {
+    MOST_ROW_WORK,
     NOT_COMPUTED,
-    nextReminder,
     nextReminderWithin,
     type Reminder,
     reminderBody,
@@ -14,7 +14,6 @@ import { utcClock } from '@tinycld/calendar/shared/zone-clock'
 import { fields } from './ferrobase-fields.ts'
 import { audienceOf, notifications } from './notify.ts'
 import { partsOf } from './parts.ts'
-import { stillReaders } from './readers.ts'
 
 const EVENTS = 'calendar/events'
 const REMINDERS = 'calendar/event_reminders'
@@ -34,12 +33,15 @@ const PENDING = 0
  * The work of the walks of one write, of all its events together (`Work` of `shared/recurrence.ts`). The hook has 100 ms
  * for all hooks of the events, and the limit does not grow with the rows of a write (G199). With this number, a write of
  * 100 events whose walks use all of it passed 20 of 20 times at a limit of 25 ms: a margin of 4 for a slow server. An
- * event of a simple rule uses about 6, so 500 of them fit. Measure it again before you make it larger.
+ * event of a simple rule uses about 6. Measure it again before you make it larger.
  */
 const MOST_WALK_WORK = 3_000
 
-const rowOf = (next: Reminder | typeof NOT_COMPUTED, from: number) =>
-    next === NOT_COMPUTED ? { at: from, occurrence: PENDING } : next
+/** The values of a row. `tried: null`: no try of the job is open, see `jobs.define` below. */
+const rowOf = (next: Reminder | typeof NOT_COMPUTED, from: number) => ({
+    ...(next === NOT_COMPUTED ? { at: from, occurrence: PENDING } : next),
+    tried: null,
+})
 
 type Write = Parameters<AdminDb['batch']>[0][number]
 
@@ -78,30 +80,16 @@ hooks.beforeCommit(EVENTS, async ({ changes, db }) => {
     if (writes.length > 0) await db.batch(writes)
 })
 
-interface Place {
-    at: number
+interface Due {
     id: string
-}
-
-interface Due extends Place {
+    at: number
     event: string
     occurrence: number
 }
 
 const eventOf = (db: Pick<Tx, 'get'>, id: string) =>
     db.get(EVENTS, id, {
-        fields: [
-            'title',
-            'start',
-            'ends',
-            'all_day',
-            'recurrence',
-            'timezone',
-            'reminder_minutes',
-            'calendar',
-            'created_by',
-            'visibility',
-        ],
+        fields: ['title', 'start', 'ends', 'all_day', 'recurrence', 'timezone', 'reminder_minutes'],
     })
 
 /**
@@ -119,12 +107,11 @@ async function send(db: AdminDb, { id, at, event, occurrence }: Due, now: number
             const found = await eventOf(tx, event)
             if (found === null) return
             const minutes = found.reminder_minutes
-            // The event and its calendar can have changed since the read of the audience
-            const readers =
-                people.length > 0 ? await stillReaders(tx, event, found, people) : people
-            if (readers.length > 0 && minutes) {
+            // The audience can have changed since it was read. The delivery of core asks `canRead` of the kind again, in
+            // its own transaction, so a person who lost the access gets nothing
+            if (people.length > 0 && minutes) {
                 await notifications.notifyUsers(
-                    readers,
+                    people,
                     {
                         type: 'calendar_reminder',
                         title: titleOf(found.title),
@@ -153,7 +140,14 @@ async function compute(db: AdminDb, { id, at, event }: Due, now: number) {
     const found = await eventOf(db, event)
     if (found === null) return
     // From the time of the write, so a reminder that came due since then is not lost
-    const next = nextReminder(found, Math.max(at, now - LATE_MS), clock)
+    const from = Math.max(at, now - LATE_MS)
+    const computed = nextReminderWithin(found, from, clock, { left: MOST_ROW_WORK })
+    if (computed === NOT_COMPUTED) {
+        log.warn('calendar.reminders', 'an event gets no reminder: its rule needs too much work', {
+            event,
+        })
+    }
+    const next = computed === NOT_COMPUTED ? null : computed
     await db.transaction(
         async tx => {
             const row = await tx.get(REMINDERS, id, { fields: ['at', 'occurrence'] })
@@ -161,49 +155,64 @@ async function compute(db: AdminDb, { id, at, event }: Due, now: number) {
             const current = await eventOf(tx, event)
             if (current === null || TIMING.some(field => current[field] !== found[field])) return
             if (next === null) await tx.delete(REMINDERS, id)
-            else await tx.update(REMINDERS, id, next, { record: false })
+            else await tx.update(REMINDERS, id, rowOf(next, from), { record: false })
         },
         { key: `compute-${id}-${at}` }
     )
 }
 
-const dueAfter = (now: number, after: Place | null) => {
-    const isDue = lte(reminder.at, now)
-    if (after === null) return and(isDue)
-    return and(
-        isDue,
-        or(gt(reminder.at, after.at), and(eq(reminder.at, after.at), gt(reminder.id, after.id)))
-    )
-}
-
-// A row that fails stays due, and the run of the next minute tries it again. The cursor keeps it from this run
-jobs.define<Place | null>(JOB, async ({ payload, db }) => {
-    const end = Date.now() + RUN_BUDGET_MS
-    const now = Date.now()
-    const rows = await db.find(REMINDERS, {
-        where: dueAfter(now, payload),
+/**
+ * The due rows of one kind: those with no open try first, then the oldest try. A row that had its try since `since` is
+ * left out, so a chain of runs tries each row one time.
+ */
+const dueRows = (db: AdminDb, isPending: boolean, now: number, since: number, limit: number) =>
+    db.find(REMINDERS, {
+        where: and(
+            lte(reminder.at, now),
+            or(isNull(reminder.tried), lt(reminder.tried, since)),
+            isPending ? eq(reminder.occurrence, PENDING) : not(eq(reminder.occurrence, PENDING))
+        ),
         orderBy: [
+            { field: 'tried', direction: 'asc', nulls: 'first' },
             { field: 'at', direction: 'asc' },
             { field: 'id', direction: 'asc' },
         ],
         fields: ['event', 'at', 'occurrence'],
-        limit: MOST_ROWS,
+        limit,
     })
-    let last: Place | null = null
-    for (const row of rows) {
-        if (last !== null && Date.now() >= end) break
-        try {
-            await (row.occurrence === PENDING ? compute : send)(db, row, now)
-        } catch (error) {
-            log.warn('calendar.reminders', 'a reminder was not computed or not sent', {
-                event: row.event,
-                error: error instanceof Error ? error.message : String(error),
-            })
-        }
-        last = { at: row.at, id: row.id }
+
+async function runRow(db: AdminDb, row: Due, now: number) {
+    try {
+        // Before the work: a row that fails, or that ends the run, keeps this mark, and each other row goes before it.
+        // A try that finishes takes it away with its own write
+        await db.update(REMINDERS, row.id, { tried: Date.now() }, { record: false })
+        await (row.occurrence === PENDING ? compute : send)(db, row, now)
+    } catch (error) {
+        log.warn('calendar.reminders', 'a reminder was not computed or not sent', {
+            event: row.event,
+            error: error instanceof Error ? error.message : String(error),
+        })
     }
-    const isAll = rows.length < MOST_ROWS && last?.id === rows.at(-1)?.id
-    if (last !== null && !isAll) await jobs.enqueue(JOB, last, { key: `${JOB}.${last.id}` })
+}
+
+jobs.define<{ since: number } | null>(JOB, async ({ payload, db }) => {
+    const end = Date.now() + RUN_BUDGET_MS
+    const now = Date.now()
+    const since = payload?.since ?? now
+    // The due reminders go out before the long work of the rows that are not computed yet
+    const toSend = await dueRows(db, false, now, since, MOST_ROWS)
+    const room = MOST_ROWS - toSend.length
+    const toCompute = room > 0 ? await dueRows(db, true, now, since, room) : []
+    const rows = [...toSend, ...toCompute]
+    let done = 0
+    for (const row of rows) {
+        if (done > 0 && Date.now() >= end) break
+        await runRow(db, row, now)
+        done += 1
+    }
+    const isAll = rows.length < MOST_ROWS && done === rows.length
+    const last = rows[done - 1]
+    if (!isAll && last) await jobs.enqueue(JOB, { since }, { key: `${JOB}.${last.id}` })
 })
 
 cron.schedule(JOB, '* * * * *', JOB)

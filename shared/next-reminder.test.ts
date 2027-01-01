@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
+    MOST_ROW_WORK,
     NOT_COMPUTED,
     nextReminder,
     nextReminderWithin,
@@ -119,6 +120,31 @@ describe('the next reminder with a bound of work', () => {
         expect(within({ recurrence }, START + 17_000 * DAY - DAY / 2, 20)).toMatchObject({
             occurrence: START + 17_000 * DAY,
         })
+    })
+})
+
+// The bound of one row of the job must not take the reminder of a rule that a calendar app makes
+describe('the bound of one row', () => {
+    test.each([
+        'FREQ=DAILY',
+        'FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR',
+        'FREQ=WEEKLY',
+        'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',
+        'FREQ=MONTHLY',
+        'FREQ=MONTHLY;BYDAY=2TU',
+        'FREQ=MONTHLY;BYDAY=-1FR',
+        'FREQ=MONTHLY;BYDAY=1SA,3SA',
+        'FREQ=MONTHLY;BYMONTHDAY=-1',
+        'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1',
+        'FREQ=MONTHLY;BYDAY=SU,MO,TU,WE,TH,FR,SA;BYSETPOS=-1',
+        'FREQ=YEARLY',
+        'FREQ=YEARLY;BYMONTH=11;BYDAY=4TH',
+        'FREQ=YEARLY;BYDAY=20MO',
+    ])('%s with COUNT, 50 years old, is computed', rule => {
+        const start = START - 50 * 365 * DAY
+        const series = event({ start, ends: start, recurrence: `${rule};COUNT=999999` })
+        const found = nextReminderWithin(series, START, utcClock, { left: MOST_ROW_WORK })
+        expect(found).toMatchObject({ occurrence: expect.any(Number) })
     })
 })
 

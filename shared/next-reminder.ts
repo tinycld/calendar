@@ -27,6 +27,13 @@ export const leadOf = (minutes: number | null) => (minutes && minutes > 0 ? minu
 
 export const reminderBody = (minutes: number) => `Starts in ${minutes} minutes`
 
+/**
+ * The most work (`Work`) of the walk of one row in the reminder job. A walk with no bound can pass the 1 s of one turn of
+ * a job, which ends the job. Only a hand-made rule needs more: a rule of a calendar app that is 50 years old needs at most
+ * 130,000. A series above this gets no reminder.
+ */
+export const MOST_ROW_WORK = 200_000
+
 /** The bound of work was too small to say what the next reminder is. */
 export const NOT_COMPUTED = 'not_computed'
 

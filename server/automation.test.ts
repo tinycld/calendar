@@ -145,6 +145,8 @@ describe('a rule of a person', () => {
         expect(await recordsOf(owner, ofOwner)).toEqual([secret.id])
         expect(await recordsOf(owner, movedOfOwner)).toEqual([secret.id])
         expect(await recordsOf(owner, goneOfOwner)).toEqual([secret.id])
+        // Core itself refuses a record that the owner of a personal rule cannot read, so these two hold with each
+        // `owners`. A removed record has no such check: the third one fails with a wrong `owners`
         expect(await runsOf(viewer, ofViewer)).toEqual([])
         expect(await runsOf(viewer, movedOfViewer)).toEqual([])
         expect(await runsOf(viewer, goneOfViewer)).toEqual([])
