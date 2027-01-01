@@ -156,13 +156,13 @@ describe('the reminders of an open page', () => {
         const found = remindersBetween(rows, START - DAY, START + DAY, utcClock)
         expect(found).toEqual([
             {
-                identifier: `calendar-reminder-e1-${START}`,
+                identifier: `calendar-reminder-e1-${START}-10`,
                 title: 'Plan',
                 body: 'Starts in 10 minutes',
                 path: `/a/calendar?view=day&event=e1&at=${START}`,
                 triggerAt: new Date(START - 10 * MINUTE),
             },
-            expect.objectContaining({ identifier: `calendar-reminder-e1-${START + DAY}` }),
+            expect.objectContaining({ identifier: `calendar-reminder-e1-${START + DAY}-10` }),
         ])
     })
 
