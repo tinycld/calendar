@@ -52,6 +52,9 @@ async function ownedCalendar(tx: Tx, caller: User, id: string) {
     if (calendar.owner !== caller.id) {
         throw reject('not_owner', 'Only the owner of the calendar can do this.')
     }
+    // With each level: a guest has no calendar of their own, also with one from the time as a member
+    const account = await tx.get('users', caller.id, { fields: ['role'] })
+    if (account?.role === 'guest') throw reject('guest_owner', 'A guest cannot do this.')
     await requirePackageWrite({ db: tx, reject }, caller, 'calendar')
     return calendar
 }

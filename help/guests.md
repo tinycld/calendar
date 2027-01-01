@@ -47,4 +47,6 @@ Answer in TinyCld. Answers do not sync with [a calendar app](help://calendar:cal
 
 ## Who can change an event
 
-The **Owner**, a **Manager** or an **Editor** of the calendar can change, delete and move an event. A viewer and a guest cannot. See [Calendar sharing and ownership](help://calendar:ownership).
+The **Owner**, a **Manager** or an **Editor** of the calendar can change, delete and move an event, and can add and remove its guests. A viewer cannot, and a person who is only invited cannot.
+
+A **guest of the organization** is an account with limited access. As an Editor of a shared calendar, such a person can do all of this there. See [Calendar sharing and ownership](help://calendar:ownership).

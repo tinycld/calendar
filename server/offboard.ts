@@ -33,7 +33,8 @@ async function managersOf(db: Tx, calendarIds: string[]) {
         limit: MOST_ROWS,
     })
     const rows = allOf(found, MOST_ROWS)
-    const active = new Map<string, { isGuest: boolean }>()
+    // Never a guest: a guest is no Manager, also with an old row `manager`, and gets no calendar in this way
+    const active = new Set<string>()
     for (const ids of partsOf([...new Set(rows.map(row => row.user))])) {
         const accounts = await db.find('users', {
             where: and(inList(account.id, ids)),
@@ -41,23 +42,21 @@ async function managersOf(db: Tx, calendarIds: string[]) {
             limit: ids.length,
         })
         for (const { id, role, disabled, deleted } of accounts) {
-            if (!disabled && !deleted) active.set(id, { isGuest: role === 'guest' })
+            if (!disabled && !deleted && role !== 'guest') active.add(id)
         }
     }
     const full = new Set<string>()
-    for (const id of active.keys()) {
+    for (const id of active) {
         if ((await packageAccessOf(db, { id }, 'calendar')) === 'full') full.add(id)
     }
     // A manager without full access cannot use the calendar as its owner. It is still better than a refusal of the
     // removal: an admin can raise the level
     const accessRankOf = (user: string) => (full.has(user) ? 0 : 1)
-    const rankOf = (user: string) => (active.get(user)?.isGuest ? 1 : 0)
     return rows
         .filter(row => active.has(row.user))
         .sort(
             (a, b) =>
                 accessRankOf(a.user) - accessRankOf(b.user) ||
-                rankOf(a.user) - rankOf(b.user) ||
                 (a.added_at ?? 0) - (b.added_at ?? 0) ||
                 a.id.localeCompare(b.id)
         )

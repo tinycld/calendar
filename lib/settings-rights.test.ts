@@ -42,6 +42,30 @@ describe('what a user can do in the settings of a calendar', () => {
         expect(settingsRights(gone, { userId: 'ann', access: 'full' })).toEqual(NOTHING)
     })
 
+    test.each([
+        'manager',
+        'editor',
+        'viewer',
+    ] as const)('a guest with no level and the role %s only picks a color and leaves', role => {
+        const viewer = { userId: 'bo', access: 'shared', role, isGuest: true } as const
+        const rights = settingsRights(calendar, viewer)
+        expect(rights).toEqual({ ...NOTHING, canLeave: true, hasOwnColor: true })
+    })
+
+    test('a guest with full access and an old row manager changes nothing', () => {
+        const viewer = { userId: 'bo', access: 'full', role: 'manager', isGuest: true } as const
+        const rights = settingsRights(calendar, viewer)
+        expect(rights).toEqual({ ...NOTHING, canLeave: true, hasOwnColor: true })
+    })
+
+    test.each([
+        'shared',
+        'full',
+    ] as const)('a guest with the grant %s has no control of an own calendar from before', access => {
+        const viewer = { userId: 'ann', access, isGuest: true }
+        expect(settingsRights(calendar, viewer)).toEqual(NOTHING)
+    })
+
     // A large delete takes a time, and a member need not wait for its end
     test('a member can leave a calendar that is being deleted', () => {
         const gone = { ...calendar, is_deleting: true }

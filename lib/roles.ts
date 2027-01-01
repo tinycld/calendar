@@ -14,9 +14,13 @@ const DESCRIPTIONS: Record<Role, string> = {
 
 export const roleLabel = (role: Role) => LABELS[role]
 
-/** The roles to choose from. No user writes the events of a subscribed calendar, which its feed fills. */
-export function roleOptions(isSubscribed: boolean) {
+/**
+ * The roles to choose from. No user writes the events of a subscribed calendar, which its feed fills, and a guest of
+ * the organization is never a Manager.
+ */
+export function roleOptions(isSubscribed: boolean, isGuest: boolean) {
     const editor = isSubscribed ? 'Can see all events, also private ones' : DESCRIPTIONS.editor
     const descriptions = { ...DESCRIPTIONS, editor }
-    return ROLES.map(value => ({ value, label: LABELS[value], description: descriptions[value] }))
+    const offered = ROLES.filter(value => value !== 'manager' || !isGuest)
+    return offered.map(value => ({ value, label: LABELS[value], description: descriptions[value] }))
 }

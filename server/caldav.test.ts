@@ -1015,3 +1015,126 @@ describe('the access to the package', () => {
         expect(new Set(Object.values(statuses))).toEqual(new Set([401]))
     })
 })
+
+// A guest of the organization with no level writes by a phone what a share permits, as in `guest-shares.test.ts`
+describe('a guest with no level', () => {
+    async function invited(role: Role, guest?: Phone) {
+        const world = await team()
+        const me = guest ?? (await newPhone('guest'))
+        await world.join(role, me)
+        const made = await fromPhone(world.owner, world.calendar)
+        const path = pathOf(me, world.calendar)
+        const event = `${path}${made.path.split('/').at(-1)}`
+        return { ...world, guest: me, made, path, event }
+    }
+
+    const writesOf = async (guest: Phone, path: string, event: string, uid: string) => ({
+        putNew: (await put(guest, `${path}${newId()}.ics`, ics(newId()))).status,
+        putOver: (await put(guest, event, ics(uid, 'Changed'))).status,
+        delete: (await dav(guest, 'DELETE', event)).status,
+    })
+
+    const writesIn = ({ guest, path, event, made }: Awaited<ReturnType<typeof invited>>) =>
+        writesOf(guest, path, event, made.uid)
+
+    test('an editor makes, changes and deletes an event', async () => {
+        const world = await invited('editor')
+        expect(await writesIn(world)).toEqual({ putNew: 201, putOver: 204, delete: 204 })
+    })
+
+    test('a viewer writes nothing', async () => {
+        const world = await invited('viewer')
+        expect(await writesIn(world)).toEqual({ putNew: 403, putOver: 403, delete: 403 })
+        expect(await eventRow(world.made.id)).toMatchObject({ title: 'From phone' })
+    })
+
+    test('an editor of a subscribed calendar writes nothing', async () => {
+        const world = await invited('editor')
+        await server.records.update(CALENDARS, world.calendar.id, { is_subscribed: true })
+        expect(await writesIn(world)).toEqual({ putNew: 403, putOver: 403, delete: 403 })
+    })
+
+    test('a calendar that is not shared takes nothing', async () => {
+        const world = await team()
+        const guest = await newPhone('guest')
+        const made = await fromPhone(world.owner, world.calendar)
+        const path = pathOf(guest, world.calendar)
+        const event = `${path}${made.path.split('/').at(-1)}`
+        expect(await writesOf(guest, path, event, made.uid)).toEqual({
+            putNew: 404,
+            putOver: 404,
+            delete: 404,
+        })
+    })
+
+    test('an event moves only between the calendars where the guest is an editor', async () => {
+        const first = await invited('editor')
+        const second = await invited('editor', first.guest)
+        const seen = await invited('viewer', first.guest)
+        const { guest, event } = first
+        const to = (path: string) => `${path}${newId()}.ics`
+        for (const method of ['MOVE', 'COPY'] as const) {
+            expect((await transfer(guest, method, event, to(seen.path))).status).toBe(403)
+        }
+        expect((await transfer(guest, 'MOVE', seen.event, to(first.path))).status).toBe(403)
+        expect((await transfer(guest, 'MOVE', event, to(second.path))).status).toBe(201)
+        expect(await eventRow(first.made.id)).toMatchObject({ calendar: second.calendar.id })
+    })
+
+    test.each([
+        'full',
+        'shared',
+    ] as const)('a member who became a guest is an editor of the own and of a managed calendar (%s)', async level => {
+        const me = await newPhone()
+        const own = await team(me)
+        const theirs = await team()
+        await theirs.join('manager', me)
+        await server.records.update('users', me.id, { role: 'guest' })
+        if (level === 'full') {
+            const row = { id: newId(), user: me.id, pkg: 'calendar', access: 'full' }
+            await insert(admin, 'core/org_pkg_access', row)
+        }
+        for (const { calendar } of [own, theirs]) {
+            const path = pathOf(me, calendar)
+            const event = `${path}${newId()}.ics`
+            const uid = newId()
+            expect((await put(me, event, ics(uid))).status).toBe(201)
+            expect((await put(me, event, ics(uid, 'Changed'))).status).toBe(204)
+            expect((await dav(me, 'DELETE', event)).status).toBe(204)
+            const renamed = await proppatch(me, path, '<D:displayname>Mine</D:displayname>')
+            expect(renamed.text).toContain('403 Forbidden')
+            expect((await dav(me, 'DELETE', path)).status).toBe(403)
+            expect(await server.records.get(CALENDARS, calendar.id)).toMatchObject({
+                name: 'Team',
+                color: '#101010',
+            })
+        }
+        // The color of the own calendar is the one of the calendar. In the other one it is the own color
+        const own403 = await colorPatch(me, pathOf(me, own.calendar), '#222222')
+        expect(own403.text).toContain('403 Forbidden')
+        const mine = await colorPatch(me, pathOf(me, theirs.calendar), '#222222')
+        expect(mine.text).toContain('200 OK')
+        expect(await server.records.get(CALENDARS, theirs.calendar.id)).toMatchObject({
+            color: '#101010',
+        })
+        const made = await mkcalendar(me, `${homeOf(me)}calendar/${newId()}/`, 'New')
+        expect(made.status, made.text).toBe(403)
+    })
+
+    test('the calendar is not made, renamed or deleted, and the color is the own one', async () => {
+        const { guest, calendar, path } = await invited('editor')
+        const made = await mkcalendar(guest, `${homeOf(guest)}calendar/${newId()}/`, 'Mine')
+        expect(made.status, made.text).toBe(403)
+        const renamed = await proppatch(guest, path, '<D:displayname>Mine</D:displayname>')
+        expect(renamed.text).toContain('403 Forbidden')
+        expect((await dav(guest, 'DELETE', path)).status).toBe(403)
+        const colored = await colorPatch(guest, path, '#222222')
+        expect(colored.text).toContain('200 OK')
+        expect(await server.records.get(CALENDARS, calendar.id)).toMatchObject({
+            name: 'Team',
+            color: '#101010',
+        })
+        const members = await rows(guest, MEMBERS)
+        expect(members.find(row => row.user === guest.id)).toMatchObject({ color: '#222222' })
+    })
+})

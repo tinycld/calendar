@@ -597,7 +597,7 @@ describe('the function that deletes', () => {
     })
 
     test('the job stops when the owner changes, or the caller loses the right', async () => {
-        for (const change of ['owner', 'access'] as const) {
+        for (const change of ['owner', 'access', 'guest'] as const) {
             const owner = await newUser()
             const heir = await newUser()
             const calendar = await newCalendar(owner)
@@ -608,8 +608,12 @@ describe('the function that deletes', () => {
             const left = eventsOf(calendar)
             if (change === 'owner') {
                 await server.records.update(CALENDARS, calendar.id, { owner: heir.id })
-            } else {
+            } else if (change === 'access') {
                 await setAccess(owner, 'readonly')
+            } else {
+                // Also with full access, a guest deletes no calendar
+                await setAccess(owner, 'full')
+                await server.records.update('users', owner.id, { role: 'guest' })
             }
             goOn()
             await settleJobs(server, { expected: () => true })

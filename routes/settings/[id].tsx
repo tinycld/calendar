@@ -2,8 +2,9 @@ import { DocumentTitle } from '@tinycld/core/client/components/DocumentTitle'
 import { EmptyState } from '@tinycld/core/client/components/EmptyState'
 import { PageLoading } from '@tinycld/core/client/components/PageLoading'
 import { packageHref } from '@tinycld/core/client/lib/org-routes'
+import { useCurrentRole } from '@tinycld/core/client/lib/use-current-role'
 import { useNavigateBack } from '@tinycld/core/client/lib/use-navigate-back'
-import { usePkgAccessResult } from '@tinycld/core/client/lib/use-pkg-access'
+import { usePkgAccessResult, usePkgGrant } from '@tinycld/core/client/lib/use-pkg-access'
 import { useParams } from 'one'
 import { View } from 'react-native'
 import { GoBack } from '../../components/GoBack'
@@ -25,7 +26,9 @@ export default function CalendarSettingsPage() {
 
 function Content({ id }: { id: string }) {
     const calendars = useCalendars()
-    const { access, isReady: isAccessReady } = usePkgAccessResult('calendar')
+    const { isReady: isAccessReady } = usePkgAccessResult('calendar')
+    const access = usePkgGrant('calendar')
+    const { isGuest, isReady: isRoleReady } = useCurrentRole()
     const actions = useCalendarActions(id)
     const goBack = useNavigateBack(() => packageHref('calendar'))
     const calendar = calendars.byId.get(id)
@@ -37,13 +40,14 @@ function Content({ id }: { id: string }) {
             <Gone calendars={calendars} actions={actions} isWaiting={isWaiting} onBack={goBack} />
         )
     }
-    if (!isAccessReady) return <PageLoading />
+    if (!isAccessReady || !isRoleReady) return <PageLoading />
     return (
         <>
             <DocumentTitle pkg="Calendar" title={`${calendar.name} settings`} />
             <CalendarSettings
                 calendar={calendar}
                 access={access}
+                isGuest={isGuest}
                 actions={actions}
                 onBack={goBack}
             />

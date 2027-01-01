@@ -10,6 +10,7 @@ export default defineManifest({
     client: {
         nav: { label: 'Calendar', icon: 'calendar', order: 8 },
         slots: {
+            'core.guestShares': 'client/guest-shares',
             'core.notificationTypes': 'client/notification-types',
             'core.packageKey': 'client/package-key',
         },
