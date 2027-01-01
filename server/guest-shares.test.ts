@@ -185,6 +185,15 @@ describe('the events', () => {
     })
 })
 
+test('a row with no calendar is refused as one with no share, with no error of the server', async () => {
+    const guest = await newGuest()
+    const { calendar, event } = await share(guest, 'editor')
+    const { calendar: _ofEvent, ...bareEvent } = eventIn(calendar)
+    const { calendar: _ofGuest, ...bareGuest } = guestOf(event, 'ann@example.test')
+    await expect(insert(guest, EVENTS, bareEvent)).rejects.toMatchObject(noAccess)
+    await expect(insert(guest, GUESTS, bareGuest)).rejects.toMatchObject(noAccess)
+})
+
 describe('the invited persons', () => {
     test('an editor adds and removes them', async () => {
         const guest = await newGuest()

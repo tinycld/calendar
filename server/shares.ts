@@ -33,7 +33,9 @@ async function isEditorOf(calendar: unknown, { user, db }: Context) {
     return found.length > 0
 }
 
-const inEditedCalendar: ShareCheck = (row, context) => isEditorOf(row.calendar, context)
+// The row of a create has only the fields that the client sent, and a read of another one is an error of the server
+const inEditedCalendar: ShareCheck = async (row, context) =>
+    'calendar' in row && (await isEditorOf(row.calendar, context))
 
 // The answer to an invitation. The field rules of `guests` keep each other field of the row
 const isOwnInvitation: ShareCheck = async (row, { user, db }) => {

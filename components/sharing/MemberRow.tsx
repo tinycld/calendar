@@ -24,7 +24,9 @@ interface MemberRowProps {
 
 export function MemberRow(props: MemberRowProps) {
     const { person, isSelf, canEdit, canGive, isSubscribed, actions } = props
-    const role = person.role ? roleLabel(person.role) : 'Owner'
+    // A member who became a guest can keep a row `manager`, and has only the rights of an editor
+    const shownRole = person.isGuest && person.role === 'manager' ? 'editor' : person.role
+    const role = shownRole ? roleLabel(shownRole) : 'Owner'
     const roleText = person.isGuest ? `${role} · Guest` : role
     // The owner has no row to change, and nobody changes the own one: "Leave this calendar" is for that
     const hasMenu = canEdit && !isSelf && person.role !== null

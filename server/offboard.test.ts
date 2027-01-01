@@ -203,14 +203,18 @@ describe('a removal with a new owner', () => {
         expect(await row(calendar)).toBeNull()
     })
 
-    test('a guest can be the new owner', async () => {
-        const { who, calendar, event } = await leaver()
+    // Core refuses it, before a calendar moves
+    test('a guest is not the new owner, also as an editor of the calendar', async () => {
+        const { who, calendar, personal } = await leaver()
         const guest = await newUser('guest')
-        const manager = await newUser()
-        await join(who, calendar, manager, 'manager')
-        expect((await removeUser(who, guest)).status).toBe(200)
-        expect(await row(calendar)).toMatchObject({ owner: guest.id })
-        expect(await ids(manager, EVENTS)).toContain(event.id)
+        await join(who, calendar, guest, 'editor')
+        const answer = await removeUser(who, guest)
+        expect(answer.status).toBe(409)
+        expect(answer.body.error.detail).toMatchObject({ reason: 'offboard_guest_heir' })
+        expect(await isGone(who)).toBe(false)
+        expect(await row(calendar)).toMatchObject({ owner: who.id })
+        expect(await row(personal)).toMatchObject({ owner: who.id })
+        expect(membersOf(calendar)).toEqual([{ user: guest.id, role: 'editor' }])
     })
 })
 
