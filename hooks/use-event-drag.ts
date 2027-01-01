@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { moveEvent, pxToDayDelta, resizeEnd } from '../lib/drag-math'
 import { LONG_PRESS_MS, pressOpens, TOUCH_THRESHOLD } from '../lib/drag-touch'
+import { showWriteError } from '../lib/show-write-error'
 import schema from '../schema'
 
 const IS_NATIVE = Platform.OS !== 'web'
@@ -52,6 +53,7 @@ export function useEventDrag(target: DragTarget) {
                 Object.assign(draft, times)
             })
         },
+        onError: showWriteError('change', null),
     })
 
     const { start, end, hourHeight, columnIndex, columnCount, columnWidth } = target

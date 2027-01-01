@@ -230,6 +230,29 @@ test('a second save after a lost answer makes no second event', async ({
     await expect(blocks(page, 'Only once')).toHaveCount(1)
 })
 
+test('a save that the server cannot finish in time says so, and keeps the form', async ({
+    page,
+    seedClock,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    const held = await holdWrites(page)
+    await openCalendar(page, { startAt: server.url })
+    await showView(page, 'Day')
+    await newEvent(page)
+    await field(page, 'Title').fill('Too large')
+    await fillTimes(page, seedDay(seedClock), '07:00', '08:00')
+    held.start()
+    await button(page, 'Save').click()
+    await held.refuse('hook_timeout')
+    held.stop()
+    await expect(
+        page.getByText('The server could not finish this in time. Try again. Nothing changed.')
+    ).toBeVisible()
+    await expect(field(page, 'Title')).toHaveValue('Too large')
+    await saveForm(page)
+})
+
 test('an event that is deleted while its form is open says so', async ({
     page,
     seedClock,

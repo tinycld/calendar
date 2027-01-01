@@ -5,6 +5,8 @@ import { useLiveForm } from '@tinycld/core/client/ui/forms'
 import { useState } from 'react'
 import { columnsOf, valuesOf } from '../lib/event-form-seed'
 import { type EventFormValues, eventSchema, type GuestDraft } from '../lib/event-schema'
+import { notStored } from '../lib/guests'
+import { writeTimeoutError } from '../lib/write-timeout'
 import schema from '../schema'
 import { useEventGuests } from './use-event-guests'
 
@@ -57,7 +59,8 @@ export function useEditEvent(id: string, onSaved: () => void) {
             live.markSaved(changes)
             onSaved()
         },
-        onError: (error, { changes }) => live.onError(error, changes),
+        onError: (error, { changes, guestCount }) =>
+            live.onError(writeTimeoutError(error, 'change', guestCount), changes),
     })
     const hasGuestChanges = guestChanges.added.length + guestChanges.removed.length > 0
 
@@ -71,7 +74,15 @@ export function useEditEvent(id: string, onSaved: () => void) {
             onSaved()
             return
         }
-        save.mutate({ changes, values: { ...live.form.getValues(), ...changes }, added, removed })
+        const after = stored.length - removed.length + notStored(added, stored).length
+        save.mutate({
+            changes,
+            values: { ...live.form.getValues(), ...changes },
+            added,
+            removed,
+            // The rows that the write can go over, for the text of a write that does not end in time
+            guestCount: Math.max(stored.length, after),
+        })
     }
 
     return {
@@ -101,4 +112,5 @@ interface SaveInput {
     values: EventFormValues
     added: GuestDraft[]
     removed: string[]
+    guestCount: number
 }
