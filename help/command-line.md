@@ -6,9 +6,8 @@ order: 110
 ---
 
 The `tinycld` command line tool includes a `calendar` command group when the
-Calendar package is installed. To download the tool and log in, see
-[Command line tool](help://core:command-line). Everything below assumes you
-are logged in.
+Calendar package is installed. Everything below assumes that you have the tool
+and that you are logged in.
 
 Calendars can be named by id or by name, so `--calendar Work` works as well as
 `--calendar cal123`. Events are addressed by id, shown in the last column of
