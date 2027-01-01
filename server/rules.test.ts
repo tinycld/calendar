@@ -897,6 +897,18 @@ describe('the audit log', () => {
         }
     })
 
+    test('the audit log has no entry for a busy copy', async () => {
+        const { owner, calendar, join } = await team(clients)
+        const viewer = await join('viewer')
+        const event = await insert(owner, EVENTS, eventIn(calendar, { visibility: 'private' }))
+        const copy = (await rows(viewer, EVENTS)).find(row => row.busy_for === event.id)
+        const copyId = String(copy?.id ?? expect.fail('no busy copy'))
+        await update(owner, EVENTS, event.id, { ends: Number(event.ends) + 1 })
+        await remove(owner, EVENTS, event.id)
+        expect((await entriesOf(copyId)).map(entry => entry.verb)).toEqual([])
+        expect(await entriesOf(event.id)).toHaveLength(3)
+    })
+
     test('the audit log has no name of a calendar and no person of a guest', async () => {
         const { owner, calendar, event, join } = await team(clients)
         await update(owner, CALENDARS, calendar.id, {
