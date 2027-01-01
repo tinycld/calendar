@@ -1,12 +1,26 @@
 import { z } from '@tinycld/core/client/ui/form'
 import { buildRule, parseRule, type Rule, type RuleParts, WEEKDAYS } from '../shared/rrule'
-import { type RuleStart, startWall, untilWall, weekdayOf, weekdayPosition } from './recurrence-text'
+import {
+    contextualPresets,
+    type RuleStart,
+    startWall,
+    untilWall,
+    weekdayOf,
+    weekdayPosition,
+} from './recurrence-text'
 
 export const DAY_CODES: string[] = [...WEEKDAYS]
 
+const MAX_INTERVAL = 99
+const MAX_COUNT = 999
+
 const baseSchema = z.object({
     freq: z.enum(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']),
-    interval: z.number().int().min(1, 'Repeat at least every 1').max(99, 'Repeat at most every 99'),
+    interval: z
+        .number()
+        .int()
+        .min(1, 'Repeat at least every 1')
+        .max(MAX_INTERVAL, `Repeat at most every ${MAX_INTERVAL}`),
     byDay: z.array(z.string()),
     monthlyMode: z.enum(['dayOfMonth', 'dayOfWeek']),
 })
@@ -31,7 +45,7 @@ export const customRecurrenceSchema = z
                 .number()
                 .int()
                 .min(1, 'End after at least 1 occurrence')
-                .max(999, 'End after at most 999 occurrences'),
+                .max(MAX_COUNT, `End after at most ${MAX_COUNT} occurrences`),
         }),
     ])
     .superRefine((values, ctx) => {
@@ -55,7 +69,7 @@ export interface CustomRecurrenceFormValues {
 const pad = (n: number) => String(n).padStart(2, '0')
 
 function endValues(rule: Rule, start: RuleStart): Partial<CustomRecurrenceFormValues> {
-    if (rule.count) return { endType: 'after', count: rule.count }
+    if (rule.count) return { endType: 'after', count: Math.min(rule.count, MAX_COUNT) }
     const until = untilWall(rule, start)
     if (until === null) return {}
     const untilDate = `${until.year}-${pad(until.month)}-${pad(until.day)}`
@@ -87,7 +101,8 @@ export function customRecurrenceDefaults(
     return {
         ...defaults,
         freq: rule.freq,
-        interval: rule.interval,
+        // A larger number of a phone would make the form invalid before the user touches it
+        interval: Math.min(rule.interval, MAX_INTERVAL),
         ...dayValues(rule),
         ...endValues(rule, start),
     }
@@ -131,11 +146,64 @@ function dayParts(
     return { byDay: [`${position}${day}`] }
 }
 
-export function buildCustomRRule(values: CustomRecurrence, start: RuleStart): string {
+function ruleOfValues(values: CustomRecurrence, start: RuleStart): string {
     return buildRule({
         freq: values.freq,
         interval: values.interval,
         ...dayParts(values, start),
         ...endParts(values, start),
     })
+}
+
+/**
+ * The rule that the dialog saves. With no change of the user it is `initialValue` itself: the dialog cannot show each
+ * part of a rule of a phone, and must not drop one.
+ */
+export function buildCustomRRule(
+    values: CustomRecurrence,
+    start: RuleStart,
+    initialValue?: string
+): string {
+    const built = ruleOfValues(values, start)
+    if (!initialValue) return built
+    const loaded = ruleOfValues(customRecurrenceDefaults(start, initialValue), start)
+    return built === loaded ? initialValue : built
+}
+
+// A rule with the parts that the start implies written out, and with no part that has no effect
+function fullRule(rule: Rule, start: RuleStart): string {
+    const wall = startWall(start)
+    const isNoDay = rule.byDay.length === 0 && rule.byMonthDay.length === 0
+    const startDay = [{ day: weekdayOf(wall), position: null }]
+    const byDay = isNoDay && rule.freq === 'WEEKLY' ? startDay : rule.byDay
+    const byMonthDay = isNoDay && rule.freq === 'MONTHLY' ? [wall.day] : rule.byMonthDay
+    const isWeekStartUsed =
+        rule.bySetPos.length > 0 || (rule.freq === 'WEEKLY' && rule.interval > 1)
+    return JSON.stringify({
+        ...rule,
+        byDay: [...byDay].sort((a, b) => a.day - b.day),
+        byMonthDay,
+        weekStart: isWeekStartUsed ? rule.weekStart : 1,
+    })
+}
+
+/** True when the dialog shows all of the rule: what it saves has the same days as the rule. */
+export function isShownInFull(recurrence: string, start: RuleStart): boolean {
+    if (!recurrence) return true
+    const rule = parseRule(recurrence)
+    const values = customRecurrenceSchema.safeParse(customRecurrenceDefaults(start, recurrence))
+    if (rule === null || !values.success) return false
+    const saved = parseRule(ruleOfValues(values.data, start))
+    return saved !== null && fullRule(saved, start) === fullRule(rule, start)
+}
+
+/** The choices of the picker for an event that has `current`. A rule that the dialog cannot show has its own choice. */
+export function presetsWithRule(
+    start: RuleStart,
+    current: string
+): { label: string; value: string }[] {
+    const presets = contextualPresets(start)
+    const isListed = presets.some(preset => preset.value === current)
+    if (isListed || isShownInFull(current, start)) return presets
+    return [...presets, { label: 'Custom (from another app)', value: current }]
 }

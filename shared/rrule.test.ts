@@ -23,6 +23,19 @@ describe('parseRule', () => {
         expect(parseRule('FREQ=MONTHLY;BYMONTHDAY=31,-1')?.byMonthDay).toEqual([31, -1])
     })
 
+    test('a value that a rule names two times, also in two forms, is there one time', () => {
+        expect(parseRule('FREQ=MONTHLY;BYDAY=MO,1MO,+1MO,01MO')?.byDay).toEqual([
+            { day: 1, position: null },
+            { day: 1, position: 1 },
+        ])
+        expect(parseRule('FREQ=MONTHLY;BYSETPOS=1,+1,01')?.bySetPos).toEqual([1])
+    })
+
+    test('a text longer than a rule can need is not readable', () => {
+        const long = `FREQ=MONTHLY;BYDAY=${'MO,'.repeat(5_000)}MO`
+        expect(parseRule(long)).toBeNull()
+    })
+
     test('UNTIL as a date, as a local time and as an instant', () => {
         expect(parseRule('FREQ=DAILY;UNTIL=20270310')?.until).toEqual({
             ms: Date.UTC(2027, 2, 10),

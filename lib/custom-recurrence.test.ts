@@ -4,9 +4,11 @@ import {
     type CustomRecurrenceFormValues,
     customRecurrenceDefaults,
     customRecurrenceSchema,
+    isShownInFull,
+    presetsWithRule,
 } from './custom-recurrence'
 import { intlClock } from './intl-clock'
-import type { RuleStart } from './recurrence-text'
+import { contextualPresets, type RuleStart } from './recurrence-text'
 
 // A Tuesday, the second one of the month: 09:00 in Berlin
 const start: RuleStart = {
@@ -161,6 +163,82 @@ describe.each([
 
         test('a rule that cannot be read gives the defaults', () => {
             expect(customRecurrenceDefaults(start, 'FREQ=HOURLY')).toEqual(base)
+        })
+    })
+
+    // A phone can send a rule that the dialog cannot show in full. The dialog must not change it
+    describe('a load and a save', () => {
+        // The last Friday of October 2026, which is also the fourth one
+        const friday = { ...start, start: Date.parse('2026-10-23T07:00Z') }
+        const fourthAndLast = { ...start, start: Date.parse('2027-02-26T08:00Z') }
+        const save = (rule: string, from: RuleStart, change = {}) => {
+            const values = { ...customRecurrenceDefaults(from, rule), ...change }
+            return buildCustomRRule(customRecurrenceSchema.parse(values), from, rule)
+        }
+
+        test.each([
+            ['FREQ=YEARLY;BYMONTH=3;BYDAY=2SU', start],
+            ['FREQ=MONTHLY;BYDAY=-1FR', fourthAndLast],
+            ['FREQ=MONTHLY;BYDAY=-1FR', friday],
+            ['FREQ=MONTHLY;BYMONTHDAY=-1', start],
+            ['FREQ=MONTHLY;BYMONTHDAY=15', start],
+            ['FREQ=MONTHLY;BYDAY=WE;BYSETPOS=3', start],
+            ['FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU;WKST=SU', start],
+            ['FREQ=WEEKLY;WKST=SU;BYDAY=TU', start],
+            ['FREQ=DAILY;BYMONTH=1', start],
+            ['FREQ=DAILY;BYDAY=MO', start],
+            ['FREQ=DAILY;COUNT=5000', start],
+            ['FREQ=DAILY;INTERVAL=400', start],
+            ['FREQ=DAILY;UNTIL=20261231T090000Z', start],
+            ['FREQ=HOURLY;INTERVAL=4', start],
+            ['freq=weekly;byday=th,tu;', start],
+        ])('with no change gives the same text: %s', (rule, from) => {
+            expect(save(rule, from)).toBe(rule)
+        })
+
+        test.each([
+            'FREQ=YEARLY;BYMONTH=3;BYDAY=2SU',
+            'FREQ=MONTHLY;BYMONTHDAY=-1',
+            'FREQ=MONTHLY;BYDAY=WE;BYSETPOS=3',
+            'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU;WKST=SU',
+            'FREQ=DAILY;COUNT=5000',
+            'FREQ=HOURLY',
+        ])('is not shown in full: %s', rule => {
+            expect(isShownInFull(rule, start)).toBe(false)
+        })
+
+        test.each([
+            '',
+            'FREQ=DAILY',
+            'FREQ=WEEKLY',
+            'FREQ=WEEKLY;BYDAY=TH,TU;WKST=SU',
+            'FREQ=MONTHLY',
+            'FREQ=MONTHLY;BYDAY=2TU',
+            'FREQ=MONTHLY;BYMONTHDAY=13',
+            'FREQ=YEARLY;INTERVAL=2;COUNT=4',
+            'FREQ=DAILY;UNTIL=20261231T225959Z',
+        ])('is shown in full: %s', rule => {
+            expect(isShownInFull(rule, start)).toBe(true)
+        })
+
+        // With no entry of its own, a picker shows such a rule as no choice, and a save can drop it
+        test('the presets keep a rule that the dialog cannot show', () => {
+            const rule = 'FREQ=MONTHLY;BYMONTHDAY=-1'
+            expect(presetsWithRule(start, rule)).toContainEqual({
+                label: 'Custom (from another app)',
+                value: rule,
+            })
+            const plain = contextualPresets(start)
+            for (const shown of ['', 'FREQ=DAILY', 'FREQ=DAILY;INTERVAL=2']) {
+                expect(presetsWithRule(start, shown)).toEqual(plain)
+            }
+        })
+
+        test('a change of the user replaces the rule', () => {
+            expect(save('FREQ=MONTHLY;BYMONTHDAY=-1', start, { interval: 2 })).toBe(
+                'FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=13'
+            )
+            expect(save('FREQ=HOURLY', start, { freq: 'DAILY' })).toBe('FREQ=DAILY')
         })
     })
 })
