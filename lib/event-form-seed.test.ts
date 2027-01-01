@@ -96,6 +96,20 @@ describe('columnsOf', () => {
         })
     })
 
+    // The stored 02:10 to 02:20 are the first of the two. With the start at 02:30, only the second 02:20 is after it
+    it('writes the other side when its instant changes with the side that the user changed', () => {
+        const stored = valuesOf({
+            ...row,
+            start: Date.UTC(2027, 3, 3, 13, 10),
+            ends: Date.UTC(2027, 3, 3, 13, 20),
+        })
+        const values = { ...stored, startTime: '02:30' }
+        expect(columnsOf({ startTime: '02:30' }, values)).toEqual({
+            start: Date.UTC(2027, 3, 3, 13, 30),
+            ends: Date.UTC(2027, 3, 3, 14, 20),
+        })
+    })
+
     it('stores no repeat and an empty text as null', () => {
         expect(columnsOf({ recurrence: '', location: '', description: '' }, all)).toEqual({
             recurrence: null,
