@@ -1,40 +1,79 @@
 ---
-title: Calendar ownership
-summary: How a calendar gets an owner, and what happens when the owner leaves
-tags: [owner, sharing, members, delete account]
+title: Calendar sharing and ownership
+summary: Share a calendar, give it to another person, leave it or delete it
+tags: [owner, sharing, members, roles, manager, delete, leave]
 order: 10
 ---
 
-## Who owns a calendar
+## To open the settings of a calendar
 
-The person who creates a calendar becomes its **owner**. An owner can add and
-remove members, rename the calendar, and delete it. Other members can be
-**viewers** (see events) or **editors** (add and change events), depending on
-the role you give them.
+In the sidebar, open the menu beside the calendar, then choose **Settings & sharing**.
 
-A calendar can have more than one owner. To make someone else an owner, open
-the calendar's member list and change their role to **Owner**.
+## Owner and roles
 
-## Leaving a calendar you own alone
+Each calendar has one **owner**. The other persons with access are members, and each member has one role:
 
-If you are the only owner of a calendar and nobody else is a member, you can
-delete the calendar or make it personal again with no restriction — nobody
-else loses access.
+| Role | Can |
+|---|---|
+| **Manager** | Change the calendar and its members, and all that an editor can do |
+| **Editor** | Add, change and delete events, and see private events |
+| **Viewer** | Read events. A private event of another person shows only as **Busy** |
 
-## Leaving a calendar other people use
+A viewer who made a private event, or who is a guest of it, sees the event.
 
-If you are the only owner of a calendar that other people use, TinyCld
-protects them from losing access to it:
+You have a **personal calendar** from the start. You cannot delete it or give it away. A guest of the organization gets none.
 
-- **You choose a successor.** When you delete your account and pick someone
-  to take over your content, that person becomes the owner of every calendar
-  you solely owned. Members keep their access.
-- **An admin deletes your data for you.** If an admin removes your account
-  and deletes your data instead of reassigning it, the admin becomes the
-  owner of those calendars.
-- **You delete your account with no successor.** The deletion is refused.
-  Make someone else an owner, delete the calendar, or delete your account
-  through account settings and choose a successor.
+## To share a calendar
 
-See [Account settings](help://core:account-settings) for the account deletion
-flow, including how to choose a successor.
+The owner and the managers can do this.
+
+1. Open the settings of the calendar.
+2. Choose **Add member**, or press `a`.
+3. Search for the person, and choose them.
+4. Choose a role, then choose **Add**.
+
+To change a role or to remove a person, open the menu beside the person. You cannot change your own role.
+
+## To give a calendar to another person
+
+Only the owner can do this. The person must be a member of the calendar.
+
+1. Open the menu beside the person.
+2. Choose **Give this calendar to…**.
+3. Choose **Give**.
+
+The person becomes the owner, and you become a manager. A guest of the organization cannot get a calendar. A person without full access to Calendar cannot get one.
+
+## To leave a calendar
+
+Open its settings and choose **Leave this calendar**. You then do not see its events any more. The owner cannot leave: give the calendar away first.
+
+## To delete a calendar
+
+Only the owner can do this. **Delete removes the calendar and all its events. You cannot undo this.**
+
+1. Open the settings of the calendar.
+2. Choose **Delete calendar**.
+3. Choose **Delete**.
+
+A large calendar takes some time. The page says that the calendar is being deleted, and it takes no new events.
+
+## When a person is removed from the organization
+
+An owner or an admin of the organization [removes a member](help://core:organizations) and chooses what happens to the work.
+
+**Give their work to another person:** that person becomes the owner of all calendars of the removed person, also of the personal calendar. This includes the private events. Members keep their access. A guest who gets the calendars cannot change them until an admin gives the guest full access to Calendar.
+
+**Keep their work:** on each calendar that other persons use, a manager becomes the owner. If such a calendar has no manager, the removal is refused. Make a member a manager first. The personal calendar stays with the removed account.
+
+## When you delete your own account
+
+See [Account settings](help://core:account-settings) for the steps.
+
+On each calendar that other persons use, a manager becomes the owner. A manager with full access to Calendar comes first, then a member before a guest, then the manager who was added to the calendar first. If such a calendar has no manager, you cannot delete your account. Make a member a manager, or give the calendar away.
+
+Your personal calendar stays with your account and does not get a new owner. If you shared it, you must also make a member a manager.
+
+## Access to Calendar
+
+A person who has no access to Calendar gets no reminders.
