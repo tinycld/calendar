@@ -20,41 +20,62 @@ declare global {
     interface Window {
         shownNotifications: Shown[]
         permissionRequests: number
+        /** As a change in the site settings of the browser. `change` also sends the event of the permission. */
+        setSitePermission: (permission: string, tell: 'change' | 'visible') => void
     }
 }
 
 const MINUTE = 60_000
 const LEAD = 10
 const ASK = 'Show reminders on this device'
+// The clock of the page starts at noon of today, so no reminder of a test is on another day or in another hour by chance
+const NOON = new Date().setHours(12, 0, 0, 0)
 
-/** A browser with this permission. A request of the page gets "granted". Call it before the page loads the app. */
-async function fakeNotifications(page: Page, permission: Permission) {
-    await page.addInitScript(start => {
-        window.shownNotifications = []
-        window.permissionRequests = 0
-        class FakeNotification {
-            static permission = start
-            static async requestPermission() {
-                window.permissionRequests += 1
-                FakeNotification.permission = 'granted'
-                return FakeNotification.permission
+/**
+ * A browser with this permission. A request of the page gets "granted". Call it before the page loads the app.
+ * `hasConstructor: false` is Chrome on Android, which refuses a notification that a page makes.
+ */
+async function fakeNotifications(page: Page, permission: Permission, hasConstructor = true) {
+    await page.addInitScript(
+        ({ start, hasConstructor }) => {
+            window.shownNotifications = []
+            window.permissionRequests = 0
+            class FakeNotification {
+                static permission = start
+                static async requestPermission() {
+                    window.permissionRequests += 1
+                    FakeNotification.permission = 'granted'
+                    return FakeNotification.permission
+                }
+                onclick: (() => void) | null = null
+                onclose: (() => void) | null = null
+                title: string
+                body: string
+                constructor(title: string, options?: { body?: string }) {
+                    if (!hasConstructor) throw new TypeError('Illegal constructor')
+                    this.title = title
+                    this.body = options?.body ?? ''
+                    // With no permission a browser shows nothing
+                    if (FakeNotification.permission === 'granted') {
+                        window.shownNotifications.push(this)
+                    }
+                }
+                close() {
+                    this.onclose?.()
+                }
             }
-            onclick: (() => void) | null = null
-            onclose: (() => void) | null = null
-            title: string
-            body: string
-            constructor(title: string, options?: { body?: string }) {
-                this.title = title
-                this.body = options?.body ?? ''
-                window.shownNotifications.push(this)
+            const status = new EventTarget()
+            window.setSitePermission = (next, tell) => {
+                FakeNotification.permission = next as typeof start
+                if (tell === 'change') status.dispatchEvent(new Event('change'))
+                else document.dispatchEvent(new Event('visibilitychange'))
             }
-            close() {
-                this.onclose?.()
-            }
-        }
-        Object.assign(window, { Notification: FakeNotification })
-    }, permission)
-    await page.clock.install()
+            Object.assign(window, { Notification: FakeNotification })
+            navigator.permissions.query = async () => status as PermissionStatus
+        },
+        { start: permission, hasConstructor }
+    )
+    await page.clock.install({ time: NOON })
 }
 
 const shownTitles = (page: Page) =>
@@ -62,7 +83,7 @@ const shownTitles = (page: Page) =>
 
 const requests = (page: Page) => page.evaluate(() => window.permissionRequests)
 
-/** A fixture: an event whose reminder is due `minutes` from now. */
+/** A fixture: an event whose reminder is due `minutes` after the start of the clock of the page. */
 async function addDue(
     server: Server,
     calendar: string,
@@ -70,7 +91,7 @@ async function addDue(
     minutes: number,
     more: { visibility?: 'private'; created_by?: string } = {}
 ) {
-    const start = Date.now() + (minutes + LEAD) * MINUTE
+    const start = NOON + (minutes + LEAD) * MINUTE
     await server.records.create('calendar/events', {
         calendar,
         title,
@@ -141,6 +162,37 @@ test('a browser that blocks notifications gets words and no button', async ({
     await expect(button(page, ASK)).toHaveCount(0)
 })
 
+test('a browser that shows no notification of a page gets no button', async ({
+    page,
+    newMember,
+}) => {
+    const user = await newMember()
+    await fakeNotifications(page, 'default', false)
+    await openSchedule(page, user)
+    await sidebar(page).getByText('+ Create', { exact: true }).click()
+    await expect(heading(page, 'New Event')).toBeVisible()
+    await expect(field(page, 'Reminder (minutes)')).toBeVisible()
+    await expect(button(page, ASK)).toHaveCount(0)
+})
+
+for (const tell of ['change', 'visible'] as const) {
+    test(`a permission from the site settings plans the reminders (${tell})`, async ({
+        page,
+        server,
+        newMember,
+    }) => {
+        const user = await newMember()
+        await addDue(server, await addCalendar(server, user.id), 'Planning', 5)
+        await fakeNotifications(page, 'default')
+        await openSchedule(page, user)
+        await expect(listed(page, 'Planning')).toBeVisible()
+
+        await page.evaluate(how => window.setSitePermission('granted', how), tell)
+        await page.clock.fastForward('06:00')
+        await expect.poll(() => shownTitles(page)).toEqual(['Planning'])
+    })
+}
+
 test('one notification comes at the time, and a press opens the event', async ({
     page,
     server,
@@ -180,7 +232,7 @@ test('a moved and a deleted event give no notification', async ({ page, server, 
     const moved = await openListed(page, 'Moves')
     await moved.getByRole('button', { name: 'Edit event', exact: true }).click()
     await expect(heading(page, 'Edit Event')).toBeVisible()
-    const later = new Date(Date.now() + 3 * 86_400_000).toLocaleDateString('en-CA')
+    const later = new Date(NOON + 3 * 86_400_000).toLocaleDateString('en-CA')
     await field(page, 'Start date').fill(later)
     await field(page, 'End date').fill(later)
     await saveForm(page, 'Edit Event')

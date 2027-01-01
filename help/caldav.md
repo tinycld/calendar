@@ -62,7 +62,7 @@ If you mark an event as private on the device, it is also private in TinyCld.
 
 Only the owner can delete a calendar. **This removes all its events for good.**
 
-A device cannot delete your personal calendar. It also cannot delete a calendar with more than 100 events and guests together. Delete a large calendar in TinyCld: see [Calendar sharing and ownership](help://calendar:ownership).
+A device cannot delete your personal calendar. It also cannot delete a calendar with more than 100 events and guests together. A private event counts two times, because of its **Busy** copy. Delete a large calendar in TinyCld: see [Calendar sharing and ownership](help://calendar:ownership).
 
 ## If it does not connect
 

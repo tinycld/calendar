@@ -10,6 +10,7 @@ type Server = Parameters<Parameters<typeof test>[2]>[0]['server']
 
 const HOUR = 3_600_000
 
+// raw write: the phone is not a screen of the app, and its app password and its requests are what the tests are about
 /** The phone of a new user: a calendar, an app password for it, and its requests for one event. */
 async function phoneOf(server: Server, user: NewMember) {
     const calendar = await server.records.create('calendar/calendars', {
