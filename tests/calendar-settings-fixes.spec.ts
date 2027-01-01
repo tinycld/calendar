@@ -277,6 +277,24 @@ test('a write of the settings that fails says so in words for the user', async (
     await expect(memberRows(page).nth(1)).toContainText('Viewer')
 })
 
+test('"Saved" goes when another person changes the calendar', async ({
+    page,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    const id = await calendarWith(server, TEST_USER_EMAIL, 'Shown', [])
+    await openCalendar(page, { startAt: server.url })
+    await openSettings(page, 'Shown')
+    const saved = page.getByRole('status').filter({ hasText: 'Saved' })
+    await field(page, 'Description').fill('Mine')
+    await button(page, 'Save').click()
+    await expect(saved).toBeVisible()
+
+    await server.records.update('calendar/calendars', id, { description: 'Theirs' })
+    await expect(field(page, 'Description')).toHaveValue('Theirs')
+    await expect(saved).toHaveCount(0)
+})
+
 // A guest who becomes a member has no calendar until the first open of the page makes it
 test('the new event page takes the personal calendar when it comes', async ({
     page,

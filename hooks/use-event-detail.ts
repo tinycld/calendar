@@ -8,6 +8,7 @@ import schema from '../schema'
 import { parseEventId } from '../shared/recurrence'
 import { useCalendarUIStore } from '../stores/calendar-ui-store'
 import { type LinkParams, useCalendarView } from './use-calendar-view'
+import { useIsLate } from './use-is-late'
 
 /**
  * The event of the popover: the one that the user pressed, else the one that the address names. A link of a
@@ -35,8 +36,9 @@ export function useEventDetail() {
                 : null,
     })
     const record = id ? data : undefined
-    const isFailed = isLoadingError || isCrashed
     const isAsked = !pressed && linkedId !== ''
+    const isLate = useIsLate(linkedId, isAsked && isLoading)
+    const isFailed = isLoadingError || isCrashed || (isLate && isLoading)
 
     const timesOfLink = () => {
         if (!record) return null

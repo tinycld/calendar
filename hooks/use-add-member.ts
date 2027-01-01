@@ -10,7 +10,7 @@ import { useForm, useWatch, zodResolver } from '@tinycld/core/client/ui/form'
 import coreSchema from '@tinycld/core/schema'
 import { type AddMemberValues, addMemberDefaults, addMemberSchema } from '../lib/add-member-schema'
 import { memberCandidates } from '../lib/member-candidates'
-import { timeoutError } from '../lib/write-timeout'
+import { writeError } from '../lib/write-error'
 import schema from '../schema'
 
 const SHOWN = 20
@@ -55,7 +55,7 @@ export function useAddMember({ calendar, taken, onAdded }: AddMember) {
                 setError,
                 getValues,
                 collection: 'calendar/members',
-            })(timeoutError(error)),
+            })(writeError(error, 'add this person')),
     })
 
     const found = memberCandidates(persons, {

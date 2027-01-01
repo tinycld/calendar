@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { type CalendarGroup, type CalendarRow, useCalendars } from '../hooks/use-calendars'
 import { useColorChange } from '../hooks/use-color-change'
+import { useDeletingCalendars } from '../hooks/use-deleting-calendars'
 import { openCalendarSettings } from '../lib/calendar-href'
 import { useCalendarUIStore } from '../stores/calendar-ui-store'
 import { CalendarMenu } from './CalendarMenu'
@@ -25,6 +26,7 @@ export function CalendarList() {
     const hideCalendars = useCalendarUIStore(s => s.hideCalendars)
     const canColor = usePkgAccess('calendar') === 'full'
     const changeColor = useColorChange()
+    const deleting = useDeletingCalendars()
     const setDrawerOpen = useWorkspaceStore(s => s.setDrawerOpen)
 
     // On a phone the sidebar is a drawer, which would cover the page
@@ -40,7 +42,11 @@ export function CalendarList() {
             color={calendar.color}
             isChecked={!hidden.includes(calendar.id)}
             onToggle={() => toggle(calendar.id)}
-            note={calendar.is_deleting ? 'This calendar is being deleted' : undefined}
+            note={
+                calendar.is_deleting || deleting.has(calendar.id)
+                    ? 'This calendar is being deleted'
+                    : undefined
+            }
         >
             <CalendarMenu
                 name={calendar.name}

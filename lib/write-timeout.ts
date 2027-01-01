@@ -6,6 +6,15 @@ import { MOST_GUESTS_IN_A_WRITE } from '../shared/write-limits'
 /** `move` and `resize` are a drag of a block. */
 export type EventWrite = 'create' | 'change' | 'delete' | 'move' | 'resize'
 
+/** What each write does, for the text of a failure. */
+export const EVENT_ACTIONS: Record<EventWrite, string> = {
+    create: 'add the event',
+    change: 'save the event',
+    delete: 'delete the event',
+    move: 'move the event',
+    resize: 'change the length of the event',
+}
+
 const FINISH = 'The server could not finish this in time. Try again. Nothing changed.'
 
 // The app does not split such a write: a part of it would invite some guests and not others, or show a private event to

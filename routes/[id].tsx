@@ -5,7 +5,7 @@ import { packageHref } from '@tinycld/core/client/lib/org-routes'
 import { useNavigateBack } from '@tinycld/core/client/lib/use-navigate-back'
 import { useController } from '@tinycld/core/client/ui/form'
 import { useParams } from 'one'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { View } from 'react-native'
 import { EventForm } from '../components/EventForm'
 import { FormPage } from '../components/FormPage'
@@ -54,21 +54,34 @@ function Content({ id, rights, goBack }: ContentProps) {
 function NewPage({ rights, goBack }: Omit<ContentProps, 'id'>) {
     // One time: a later quick create must not change the values of this form
     const [draft] = useState(() => useEventDraftStore.getState().draft)
+    const first = rights.writable[0]?.id
+    // The personal calendar can come after the page, so the form starts with the first calendar that comes. It then
+    // keeps it, also when the user loses the right
+    const [calendar, setCalendar] = useState(first)
+    if (!calendar && first) setCalendar(first)
+
+    // A title of quick create is text of the user, which a form must keep
+    if (!calendar && !draft?.title) return <NoCalendar goBack={goBack} />
+    return <NewForm calendar={calendar ?? ''} draft={draft} rights={rights} goBack={goBack} />
+}
+
+const NO_CALENDAR = 'You cannot add an event to a calendar.'
+
+function NoCalendar({ goBack }: Pick<ContentProps, 'goBack'>) {
+    const back = { label: 'Back to calendar', onPress: goBack }
+    return <EmptyState message={NO_CALENDAR} action={back} />
+}
+
+type NewFormProps = Omit<ContentProps, 'id'> & {
+    calendar: string
+    draft: ReturnType<typeof useEventDraftStore.getState>['draft']
+}
+
+function NewForm({ calendar, draft, rights, goBack }: NewFormProps) {
     const [start] = useState(() => (draft ? new Date(draft.start) : nextHalfHour(new Date())))
-    const first = rights.writable[0]
-    const event = useNewEvent({
-        calendar: first?.id ?? '',
-        start,
-        title: draft?.title ?? '',
-        onSaved: NOTHING,
-    })
-    const { control, formState, getValues, resetField } = event.form
+    const event = useNewEvent({ calendar, start, title: draft?.title ?? '', onSaved: NOTHING })
+    const { control, formState } = event.form
     const added = useController({ control, name: 'added' }).field
-    // The personal calendar can come after the form: its default is set then, with no change of what the user typed
-    const firstId = first?.id
-    useEffect(() => {
-        if (firstId && !getValues('calendar')) resetField('calendar', { defaultValue: firstId })
-    }, [firstId, getValues, resetField])
     const guests = useGuestEntry({
         stored: [],
         added: added.value,
@@ -81,12 +94,9 @@ function NewPage({ rights, goBack }: Omit<ContentProps, 'id'>) {
     const save = async () => {
         if ((await guests.take()) !== false) event.onSave()
     }
-    const problem = first ? undefined : 'You cannot add an event to a calendar.'
+    const problem = rights.writable.length > 0 ? undefined : NO_CALENDAR
     // As on the page of a stored event: what the user typed stays, with the reason
-    if (problem && !isDirty) {
-        const back = { label: 'Back to calendar', onPress: goBack }
-        return <EmptyState message={problem} action={back} />
-    }
+    if (problem && !isDirty) return <NoCalendar goBack={goBack} />
 
     return (
         <FormPage

@@ -6,7 +6,8 @@ import { useState } from 'react'
 import { columnsOf, valuesOf } from '../lib/event-form-seed'
 import { type EventFormValues, eventSchema, type GuestDraft } from '../lib/event-schema'
 import { notStored } from '../lib/guests'
-import { guestsOfChange, writeTimeoutError } from '../lib/write-timeout'
+import { writeError } from '../lib/write-error'
+import { EVENT_ACTIONS, guestsOfChange, writeTimeoutError } from '../lib/write-timeout'
 import schema from '../schema'
 import { useEventGuests } from './use-event-guests'
 
@@ -60,7 +61,10 @@ export function useEditEvent(id: string, onSaved: () => void) {
             onSaved()
         },
         onError: (error, { changes, guestCount }) =>
-            live.onError(writeTimeoutError(error, 'change', guestCount), changes),
+            live.onError(
+                writeError(writeTimeoutError(error, 'change', guestCount), EVENT_ACTIONS.change),
+                changes
+            ),
     })
     const hasGuestChanges = guestChanges.added.length + guestChanges.removed.length > 0
 

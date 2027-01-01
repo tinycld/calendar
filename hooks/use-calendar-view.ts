@@ -13,6 +13,7 @@ import { focusDateOf, rangeOf, stepOf, type ViewMode, viewModeOf } from '../lib/
 import schema from '../schema'
 import { parseEventId } from '../shared/recurrence'
 import { useCalendarUIStore } from '../stores/calendar-ui-store'
+import { useIsLate } from './use-is-late'
 
 export interface LinkParams {
     view?: string
@@ -36,11 +37,11 @@ export function useCalendarView() {
     const viewMode = viewModeOf(view)
     // A link names the instant only: the event says if that is a day of each zone
     const events = usePackage('calendar').collection(schema.events)
-    const { record, isLoading } = useRecord(
-        events,
-        linked && !date ? parseEventId(linked).baseId : ''
-    )
-    const day = focusDateOf(date, at, linked ? record?.all_day : false, isLoading)
+    const linkedId = linked && !date ? parseEventId(linked).baseId : ''
+    const { record, isLoading } = useRecord(events, linkedId)
+    // With no answer, the views show today and do not wait for ever
+    const isLate = useIsLate(linkedId, isLoading)
+    const day = focusDateOf(date, at, linked ? record?.all_day : false, isLoading && !isLate)
     // No day of the link before it is sure: the views wait, and do not move to another day later
     const isDayPending = day === null
     const focusTime = (day ?? startOfDay(new Date())).getTime()

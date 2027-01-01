@@ -54,6 +54,38 @@ test('a personal calendar that was not made says so, with another try', async ({
     await expect(page.getByText('Your calendar was not made')).toHaveCount(0)
 })
 
+test('a linked event that never answers ends in the error of a load', async ({
+    page,
+    seedClock,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    // Far from today, so no view has the event: only the link asks for it
+    const day = seedDay(seedClock, 90)
+    const event = await addEvent(server, 'Silent', Date.parse(`${day}T07:00:00Z`))
+    await page.clock.install()
+    let isAsked = () => {}
+    const asked = new Promise<void>(resolve => {
+        isAsked = resolve
+    })
+    await page.routeWebSocket('**/ws', socket => {
+        const connection = socket.connectToServer()
+        socket.onMessage(message => {
+            const request: Record<string, unknown> = JSON.parse(String(message))
+            if (request.t === 'sub' && String(message).includes(event)) isAsked()
+            else connection.send(message)
+        })
+    })
+    await openCalendar(page, { startAt: server.url })
+    // No date in the link: the views wait for the event to know the day
+    await openLink(page, { event })
+    await asked
+    await page.clock.fastForward(5_000)
+
+    await expect(page.getByText('The event of this link did not load.')).toBeVisible()
+    await expect(page.getByTestId('calendar-date-label')).not.toHaveText('')
+})
+
 test('a linked event that does not load says so', async ({
     page,
     seedClock,

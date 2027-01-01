@@ -1,5 +1,6 @@
 import { usePackage } from '@ferrobase/client/react'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
+import { showFailure } from '../lib/show-write-error'
 import schema from '../schema'
 import type { CalendarRow } from './use-calendars'
 
@@ -19,6 +20,7 @@ export function useColorChange() {
                 draft.color = color
             })
         },
+        onError: showFailure('change color', 'change the color'),
     })
     return (calendar: CalendarRow, color: string) => mutate({ calendar, color })
 }

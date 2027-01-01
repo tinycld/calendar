@@ -17,6 +17,7 @@ import { Text, View } from 'react-native'
 import type { CalendarActions } from '../../hooks/use-calendar-actions'
 import type { CalendarRow } from '../../hooks/use-calendars'
 import { useColorChange } from '../../hooks/use-color-change'
+import { useDeletingCalendars } from '../../hooks/use-deleting-calendars'
 import { useDetailsForm } from '../../hooks/use-details-form'
 import { type SettingsRights, settingsRights } from '../../lib/settings-rights'
 import { CalendarColors } from '../CalendarColors'
@@ -38,6 +39,7 @@ export function CalendarSettings({ calendar, access, actions, onBack }: Calendar
     const scopeOwner = useShortcutScope('compose')
     const leave = useLeaveGuard(details.isDirty)
     useBackKey(scopeOwner, onBack)
+    const isDeleting = useDeletingCalendars().has(calendar.id)
     // A form with changes stays, with the reason: the typed text must not go with the right
     const showsForm = rights.canEdit || details.isDirty
 
@@ -54,6 +56,10 @@ export function CalendarSettings({ calendar, access, actions, onBack }: Calendar
             <Notice
                 isVisible={calendar.is_deleting}
                 text="This calendar is being deleted. It takes no new events."
+            />
+            <Notice
+                isVisible={isDeleting && !calendar.is_deleting}
+                text="This calendar is being deleted."
             />
             <Notice
                 isVisible={showsForm && !rights.canEdit && !calendar.is_deleting}
@@ -75,6 +81,7 @@ export function CalendarSettings({ calendar, access, actions, onBack }: Calendar
                         scopeOwner={scopeOwner}
                     />
                     <Endings
+                        isDeleting={isDeleting}
                         calendar={calendar}
                         isDirty={details.isDirty}
                         rights={rights}
@@ -244,13 +251,15 @@ interface EndingsProps {
     calendar: CalendarRow
     /** True while the form has changes, which a leave of the calendar would lose */
     isDirty: boolean
+    isDeleting: boolean
     rights: SettingsRights
     actions: CalendarActions
     scopeOwner: ScopeOwner
 }
 
 /** The two ways to be done with a calendar: a member leaves it, the owner deletes it. */
-function Endings({ calendar, isDirty, rights, actions, scopeOwner }: EndingsProps) {
+function Endings(props: EndingsProps) {
+    const { calendar, isDirty, isDeleting, rights, actions, scopeOwner } = props
     const [asked, setAsked] = useState<'discard' | 'leave' | 'delete' | null>(null)
     const close = () => setAsked(null)
     const { membershipId } = calendar
@@ -289,6 +298,7 @@ function Endings({ calendar, isDirty, rights, actions, scopeOwner }: EndingsProp
                 isDestructive
             />
             <Deleting
+                isDeleting={isDeleting}
                 isVisible={asked === 'delete' && rights.canDelete}
                 calendar={calendar}
                 actions={actions}
@@ -325,11 +335,14 @@ function EndButton({
 }
 
 function Deleting({
+    isDeleting,
     isVisible,
     calendar,
     actions,
     onClose,
 }: {
+    /** Of each screen: the delete can be of a page that the user left */
+    isDeleting: boolean
     isVisible: boolean
     calendar: CalendarRow
     actions: CalendarActions
@@ -339,8 +352,13 @@ function Deleting({
     return (
         <DeleteCalendarDialog
             calendar={calendar}
-            isDeleting={actions.isRemoving}
-            onConfirm={() => actions.remove(undefined, { onSettled: onClose })}
+            isDeleting={isDeleting}
+            onConfirm={() =>
+                actions.remove(
+                    { calendar: calendar.id, name: calendar.name },
+                    { onSettled: onClose }
+                )
+            }
             onClose={onClose}
         />
     )
