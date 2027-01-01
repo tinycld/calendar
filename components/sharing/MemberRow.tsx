@@ -68,7 +68,7 @@ function AccessMenu({ isVisible, person, canGive, isSubscribed, actions }: Acces
     const muted = useThemeColor('muted-foreground')
     // Keeps the place, so the roles of all rows are in one column
     if (!isVisible) return <View className="w-9" />
-    const roles = roleOptions(isSubscribed).map(option => (
+    const roles = roleOptions(isSubscribed, person.isGuest).map(option => (
         <Menu.Item
             key={option.value}
             label={option.label}

@@ -17,7 +17,6 @@ import {
     popover,
     refuseSubscriptions,
     seedDay,
-    sidebar,
 } from './helpers'
 
 type Page = Parameters<typeof openCalendar>[0]
@@ -128,35 +127,4 @@ test('guests that do not load are not shown as no guests', async ({
     await expect(page.getByRole('alert')).toHaveText(failed)
     await expect(page.getByText('No guests')).toHaveCount(0)
     await expect(page.getByRole('textbox', { name: 'Add guests' })).toHaveCount(0)
-})
-
-test('the people of "Add member" say when the access of each did not load', async ({
-    page,
-    startSecondServer,
-}) => {
-    const server = await startSecondServer()
-    // The app reads its own access rows too: only the read of those of Calendar is refused
-    await page.routeWebSocket('**/ws', socket => {
-        const connection = socket.connectToServer()
-        socket.onMessage(message => {
-            const request: Record<string, unknown> = JSON.parse(String(message))
-            const isRefused =
-                request.t === 'sub' &&
-                request.collection === 'core/org_pkg_access' &&
-                String(message).includes('"calendar"')
-            if (!isRefused) connection.send(message)
-            else {
-                const code = 'server_error'
-                socket.send(JSON.stringify({ t: 'error', id: request.id, code, message: 'text' }))
-            }
-        })
-    })
-    await openCalendar(page, { startAt: server.url })
-    await sidebar(page).getByRole('button', { name: 'Options for Work', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Settings & sharing' }).click()
-    await button(page, 'Add member').click()
-    const add = page.getByRole('dialog', { name: 'Add member' })
-
-    await expect(add.getByRole('alert')).toHaveText('The people did not load.')
-    await expect(add.getByRole('radiogroup', { name: 'Person' })).toBeVisible()
 })

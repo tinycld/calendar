@@ -1,6 +1,6 @@
 import { useWorkspaceStore } from '@tinycld/core/client/lib/stores/workspace-store'
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
-import { usePkgAccess } from '@tinycld/core/client/lib/use-pkg-access'
+import { usePkgGrant } from '@tinycld/core/client/lib/use-pkg-access'
 import { useTouchTarget } from '@tinycld/core/client/lib/use-touch-target'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { useState } from 'react'
@@ -9,6 +9,7 @@ import { type CalendarGroup, type CalendarRow, useCalendars } from '../hooks/use
 import { useColorChange } from '../hooks/use-color-change'
 import { useDeletingCalendars } from '../hooks/use-deleting-calendars'
 import { openCalendarSettings } from '../lib/calendar-href'
+import { canChangeColor } from '../lib/can-write'
 import { useCalendarUIStore } from '../stores/calendar-ui-store'
 import { CalendarMenu } from './CalendarMenu'
 import { CheckRow } from './CheckRow'
@@ -24,7 +25,7 @@ export function CalendarList() {
     const hidden = useCalendarUIStore(s => s.hiddenCalendarIds)
     const toggle = useCalendarUIStore(s => s.toggleCalendar)
     const hideCalendars = useCalendarUIStore(s => s.hideCalendars)
-    const canColor = usePkgAccess('calendar') === 'full'
+    const grant = usePkgGrant('calendar')
     const changeColor = useColorChange()
     const deleting = useDeletingCalendars()
     const setDrawerOpen = useWorkspaceStore(s => s.setDrawerOpen)
@@ -51,7 +52,7 @@ export function CalendarList() {
             <CalendarMenu
                 name={calendar.name}
                 color={calendar.color}
-                canColor={canColor}
+                canColor={canChangeColor(calendar, grant)}
                 onShowOnly={() => showOnly(calendar.id)}
                 onSettings={() => openSettings(calendar.id)}
                 onColorChange={color => changeColor(calendar, color)}

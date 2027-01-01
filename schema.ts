@@ -48,7 +48,15 @@ const isMember = (calendar: Ref) =>
     exists(members, m => and(eq(m.calendar, calendar), eq(m.user, user.id)))
 const hasRole = (calendar: Ref, role: Role) =>
     exists(members, m => and(eq(m.calendar, calendar), eq(m.user, user.id), eq(m.role, role)))
+// For what a manager reads of the events and the guests
 const manages = (calendar: Ref): RuleExpr => or(owns(calendar), hasRole(calendar, 'manager'))
+// The managing rights: the calendar, its members and the address of its feed. A member who becomes a guest can keep an
+// old row `manager`, and a guest is never a Manager
+const runs = (calendar: Ref): RuleExpr =>
+    or(
+        owns(calendar),
+        and(hasRole(calendar, 'manager'), inList(user.role, ['owner', 'admin', 'member']))
+    )
 const isGuestOf = (event: Ref) => exists(guests, g => and(eq(g.event, event), eq(g.user, user.id)))
 const hasRoleInOwnWrites = (calendar: Ref, role: Role) =>
     exists(members, m => and(eq(m.calendar, calendar), eq(m.user, user.id), eq(m.role, role)), {
@@ -94,7 +102,13 @@ const calendars = collection({
             and(eq(calendar.owner, user.id), inList(user.role, ['owner', 'admin', 'member'])),
         // `server/members.ts` keeps `owner`
         update: (calendar): RuleExpr =>
-            or(eq(calendar.owner, user.id), hasRole(calendar.id, 'manager')),
+            or(
+                eq(calendar.owner, user.id),
+                and(
+                    hasRole(calendar.id, 'manager'),
+                    inList(user.role, ['owner', 'admin', 'member'])
+                )
+            ),
         delete: (calendar): RuleExpr => eq(calendar.owner, user.id),
     },
     fieldRules: { personal_for: ofServer, is_subscribed: ofServer, is_deleting: ofServer },
@@ -115,10 +129,10 @@ const members = collection({
         read: (member): RuleExpr =>
             ofUsers(or(eq(member.user, user.id), owns(member.calendar), isMember(member.calendar))),
         // `ne`: the create check counts the new row too. Without it, a user could add the own row as a manager
-        create: (member): RuleExpr => and(ne(member.user, user.id), manages(member.calendar)),
+        create: (member): RuleExpr => and(ne(member.user, user.id), runs(member.calendar)),
         // `server/members.ts` keeps `calendar`, `user` and `color`
-        update: (member): RuleExpr => or(eq(member.user, user.id), manages(member.calendar)),
-        delete: (member): RuleExpr => or(eq(member.user, user.id), manages(member.calendar)),
+        update: (member): RuleExpr => or(eq(member.user, user.id), runs(member.calendar)),
+        delete: (member): RuleExpr => or(eq(member.user, user.id), runs(member.calendar)),
     },
     // Judged on the stored row: no user changes the own role
     fieldRules: { role: { write: member => ne(member.user, user.id) }, added_at: ofServer },
@@ -293,7 +307,7 @@ const feeds = collection({
         etag: text(),
     },
     indexes: [{ fields: ['calendar'], unique: true }],
-    rules: { read: (feed): RuleExpr => ofUsers(manages(feed.calendar)) },
+    rules: { read: (feed): RuleExpr => ofUsers(runs(feed.calendar)) },
 })
 
 // The next reminder of each event. Only server code reads and writes it

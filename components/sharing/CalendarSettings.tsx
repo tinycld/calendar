@@ -28,13 +28,16 @@ import { PeopleSection } from './PeopleSection'
 interface CalendarSettingsProps {
     calendar: CalendarRow
     access: string
+    isGuest: boolean
     actions: CalendarActions
     onBack: () => void
 }
 
-export function CalendarSettings({ calendar, access, actions, onBack }: CalendarSettingsProps) {
+export function CalendarSettings(props: CalendarSettingsProps) {
+    const { calendar, access, isGuest, actions, onBack } = props
     const { userId } = useFerrobase()
-    const rights = settingsRights(calendar, { userId: userId ?? '', access, role: calendar.role })
+    const viewer = { userId: userId ?? '', access, isGuest, role: calendar.role }
+    const rights = settingsRights(calendar, viewer)
     const details = useDetailsForm(calendar.id)
     const scopeOwner = useShortcutScope('compose')
     const leave = useLeaveGuard(details.isDirty)

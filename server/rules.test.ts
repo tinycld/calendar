@@ -736,12 +736,14 @@ describe('a guest of the organization', () => {
         await expect(insert(guest, CALENDARS, calendarOf(guest))).rejects.toMatchObject(denied)
     })
 
-    test('a guest can be a member, reads, and writes only with the access to the package', async () => {
+    // What such a guest writes: `guest-shares.test.ts`
+    test('a guest with no level can be a member, and reads and writes with the role', async () => {
         const { owner, calendar, event } = await team(clients)
         const guest = await clients.signIn('guest')
         await insert(owner, MEMBERS, memberOf(calendar, guest, 'editor'))
         expect(await ids(guest, EVENTS)).toEqual([event.id])
-        await expect(insert(guest, EVENTS, eventIn(calendar))).rejects.toMatchObject(noAccess)
+        const made = await insert(guest, EVENTS, eventIn(calendar))
+        expect(await ids(guest, EVENTS)).toEqual([event.id, made.id].sort())
     })
 })
 

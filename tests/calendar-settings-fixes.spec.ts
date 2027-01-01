@@ -7,7 +7,6 @@ import {
     navigateToPackage,
     newMemberOf,
     newUserId,
-    signInAsCollaborator,
     TEST_COLLABORATOR_EMAIL,
     TEST_COLLABORATOR_NAME,
     TEST_USER_EMAIL,
@@ -184,36 +183,6 @@ test('the roles of a subscribed calendar say that no one adds events', async ({
     const add = dialog(page, 'Add member')
     await expect(add.getByText('Can see all events, also private ones')).toBeVisible()
     await expect(add.getByText('Can add, change and delete events')).toHaveCount(0)
-})
-
-test('an admin gets no line about guests', async ({ page, startSecondServer }) => {
-    const server = await startSecondServer()
-    await newMemberOf(server, 'guest')
-    await openCalendar(page, { startAt: server.url })
-    await openSettings(page, 'Work')
-    await button(page, 'Add member').click()
-    const add = dialog(page, 'Add member')
-    await expect(add.getByRole('radio', { name: /^Admin/ })).toBeVisible()
-    await expect(add.getByText('Guests are not in this list', { exact: false })).toHaveCount(0)
-})
-
-test('a member who is no admin learns why guests are not offered', async ({
-    page,
-    startSecondServer,
-}) => {
-    const server = await startSecondServer()
-    await newMemberOf(server, 'guest')
-    const other = await signInAsCollaborator(page, { startAt: server.url })
-    try {
-        await navigateToPackage(other.page, 'calendar')
-        await openSettings(other.page, 'Team')
-        await button(other.page, 'Add member').click()
-        const add = dialog(other.page, 'Add member')
-        await expect(add.getByText('Guests are not in this list', { exact: false })).toBeVisible()
-        await expect(add.getByRole('radio', { name: /^New User/ })).toHaveCount(0)
-    } finally {
-        await other.close()
-    }
 })
 
 test('a member changes the own color, which stays', async ({ page, startSecondServer }) => {

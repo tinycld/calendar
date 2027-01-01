@@ -38,7 +38,7 @@ An account with an address that ends in `/calendar/` does not work any more. Rem
 
 The device shows your own calendars and the calendars that are shared with you. On a calendar where you are a **Viewer**, you can read and you cannot change. A private event of another person shows there only as **Busy**, with its time.
 
-A calendar that you make on the device is also a calendar in TinyCld. A color that you set on the device is your own color: other persons keep theirs.
+A calendar that you make on the device is also a calendar in TinyCld. A [guest of the organization](help://calendar:ownership) cannot make one. A color that you set on the device is your own color: other persons keep theirs.
 
 An event that you are a guest of, on a calendar that is not shared with you, does not show on the device. There is no "Invitations" calendar there. Open TinyCld to see it and to answer.
 

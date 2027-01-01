@@ -25,10 +25,11 @@ const ids = (options: Partial<Parameters<typeof memberCandidates>[1]>) =>
 
 describe('the persons that can be added to a calendar', () => {
     test('the owner and the members are not offered, and the names are in order', () => {
-        expect(ids({ taken: new Set(['ann']) })).toEqual(['bo', 'cy'])
+        expect(ids({ taken: new Set(['ann', 'gil', 'gus']) })).toEqual(['bo', 'cy'])
     })
 
-    test('a guest is offered only with access to the package', () => {
+    test('a guest is offered, but not one with the level none', () => {
+        expect(ids({})).toEqual(['ann', 'bo', 'cy', 'gil', 'gus'])
         const guestAccess = new Map([
             ['gus', 'readonly'],
             ['gil', 'none'],

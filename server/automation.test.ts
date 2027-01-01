@@ -492,6 +492,24 @@ describe('the action that makes an event', () => {
         expect(await eventsOf(member, personal.id)).toEqual([])
     })
 
+    // Core runs no rule of a guest, so the action has no arm for a share
+    test('a rule of a person who is a guest now makes no event, also as an editor', async () => {
+        const { member, personal, rule } = await ready({ title: 'Made' })
+        const other = await clients.signIn('member')
+        const shared = calendarOf(other)
+        await server.records.create(CALENDARS, shared)
+        await server.records.create(MEMBERS, memberOf(shared, member, 'editor'))
+        await server.records.update('users', member.id, { role: 'guest' })
+        await startIn(other, shared)
+        await settleJobs(server)
+
+        // A guest reads no rule and no run. The change of the role ends the socket
+        const guest = await clients.signInAgain(member)
+        expect(await madeIn(guest, shared.id)).toEqual([])
+        expect(await madeIn(guest, personal.id)).toEqual([])
+        expect(await server.records.get(RULES, rule)).toMatchObject({ owner: member.id })
+    })
+
     test('a rule of the organization writes into the calendar of its author, who is the creator', async () => {
         const admin = await clients.signIn('admin')
         const personal = await personalOf(admin)

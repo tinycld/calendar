@@ -300,22 +300,31 @@ describe('a removal with no new owner', () => {
         expect(membersOf(calendar)).toEqual([{ user: first.id, role: 'manager' }])
     })
 
-    test('a member of the organization is before an older guest', async () => {
+    /** An old row `manager` of a member who is a guest now. */
+    async function guestManager(owner: SignedInClient, calendar: { id: string }) {
+        const who = await newUser()
+        await join(owner, calendar, who, 'manager')
+        await server.records.update('users', who.id, { role: 'guest' })
+        return who
+    }
+
+    test('an older guest with a row manager is passed over', async () => {
         const { who, calendar } = await leaver()
-        const guest = await newUser('guest')
+        await guestManager(who, calendar)
         const member = await newUser()
-        await join(who, calendar, guest, 'manager')
         await join(who, calendar, member, 'manager')
         await selfDelete(who)
         expect(await row(calendar)).toMatchObject({ owner: member.id })
     })
 
-    test('a guest who is the only manager becomes the owner', async () => {
+    test('a guest is no successor: with no other manager the removal is refused', async () => {
         const { who, calendar } = await leaver()
-        const guest = await newUser('guest')
-        await join(who, calendar, guest, 'manager')
-        expect((await selfDelete(who)).status).toBe(200)
-        expect(await row(calendar)).toMatchObject({ owner: guest.id })
+        const guest = await guestManager(who, calendar)
+        const answer = await selfDelete(who)
+        expect(answer.status).toBe(409)
+        expect(answer.body.error).toMatchObject({ detail: { reason: 'calendar_needs_owner' } })
+        expect(await row(calendar)).toMatchObject({ owner: who.id })
+        expect(membersOf(calendar)).toEqual([{ user: guest.id, role: 'manager' }])
     })
 
     test('a manager with full access is before an older manager without it', async () => {

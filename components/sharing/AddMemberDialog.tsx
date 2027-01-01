@@ -40,13 +40,11 @@ export function AddMemberDialog({ calendar, taken, onClose }: AddMemberDialogPro
                     autoFocus
                 />
                 <Candidates form={form} />
-                <AccessFailed isVisible={form.isAccessFailed && !form.isError} />
-                <GuestNote isVisible={form.hidesGuests} />
                 <RadioInput
                     control={form.control}
                     name="role"
                     label="Role"
-                    options={roleOptions(calendar.is_subscribed)}
+                    options={roleOptions(calendar.is_subscribed, form.isGuestChosen)}
                 />
             </Dialog.Body>
             <Dialog.Footer>
@@ -59,27 +57,6 @@ export function AddMemberDialog({ calendar, taken, onClose }: AddMemberDialogPro
                 />
             </Dialog.Footer>
         </Dialog>
-    )
-}
-
-const PEOPLE_FAILED = 'The people did not load.'
-
-/** The list can be short: without the access of each person, it leaves some out. */
-function AccessFailed({ isVisible }: { isVisible: boolean }) {
-    if (!isVisible) return null
-    return (
-        <Text role="alert" className="pb-3 text-sm text-foreground">
-            {PEOPLE_FAILED}
-        </Text>
-    )
-}
-
-function GuestNote({ isVisible }: { isVisible: boolean }) {
-    if (!isVisible) return null
-    return (
-        <Text className="pb-3 text-xs text-muted-foreground">
-            Guests are not in this list: only an admin of the organization can see their access.
-        </Text>
     )
 }
 
@@ -100,7 +77,7 @@ function Candidates({ form }: { form: ReturnType<typeof useAddMember> }) {
         return (
             <View className="items-start gap-2 pb-3">
                 <Text role="alert" className="text-sm text-foreground">
-                    {PEOPLE_FAILED}
+                    The people did not load.
                 </Text>
                 <Button variant="outline" size="sm" onPress={form.retry}>
                     <ButtonText>Try again</ButtonText>
@@ -125,7 +102,7 @@ function Candidates({ form }: { form: ReturnType<typeof useAddMember> }) {
                 label="Person"
                 options={options}
                 value={field.value || null}
-                onChoose={field.onChange}
+                onChoose={form.choose}
                 arrowKeys="choose"
             />
             <MoreLine isVisible={form.hasMore} />
