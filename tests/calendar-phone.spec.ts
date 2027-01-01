@@ -51,3 +51,20 @@ test('Schedule scrolls to today', async ({ page, seedClock }) => {
     await expect(dateLabel(page)).toBeVisible()
     await expectTouchSize(page.getByTestId(/^calendar-event-/).first())
 })
+
+test('an event is made with the + button and changed', async ({ page, startSecondServer }) => {
+    const server = await startSecondServer()
+    await openCalendar(page, { startAt: server.url })
+    await expectTouchSize(button(page, 'Create event'))
+    await button(page, 'Create event').click()
+    await expect(page.getByRole('heading', { name: 'New Event', exact: true })).toBeVisible()
+    await page.getByRole('textbox', { name: 'Title', exact: true }).fill('From the phone')
+    await expectTouchSize(button(page, 'Save'))
+    await button(page, 'Save').click()
+
+    await blocks(page, 'From the phone').first().click()
+    await popover(page).getByRole('button', { name: 'Edit event', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Changed on the phone')
+    await button(page, 'Save').click()
+    await expect(blocks(page, 'Changed on the phone').first()).toBeVisible()
+})

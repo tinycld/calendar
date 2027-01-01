@@ -1,8 +1,4 @@
-import {
-    type Shortcut,
-    useRegisterShortcuts,
-    useShortcutScope,
-} from '@tinycld/core/client/lib/shortcuts'
+import { type Shortcut, useRegisterShortcuts } from '@tinycld/core/client/lib/shortcuts'
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { addDays, isToday, toDateString } from '@tinycld/core/shared/lib/dates'
 import { useMemo } from 'react'
@@ -12,6 +8,7 @@ import { calendarColors } from '../lib/calendar-color'
 import { byStart, type GridItem, partOfDay } from '../lib/grid-items'
 import { endOfDay, SCHEDULE_DAYS, shortDayName, timeOf } from '../lib/view-dates'
 import { useCalendarUIStore } from '../stores/calendar-ui-store'
+import { useEventDraftStore } from '../stores/event-draft-store'
 
 interface DayRow {
     key: string
@@ -37,7 +34,6 @@ function rowsOf(focusDate: Date, items: GridItem[]): DayRow[] {
 function useScheduleKeys(items: GridItem[], onPress: PressItem) {
     const stored = useCalendarUIStore(s => s.scheduleFocus)
     const setFocus = useCalendarUIStore(s => s.setScheduleFocus)
-    const scope = useShortcutScope('list')
     const focus = Math.max(0, Math.min(stored, items.length - 1))
     const focused = items[focus]
 
@@ -60,7 +56,8 @@ function useScheduleKeys(items: GridItem[], onPress: PressItem) {
             }),
         ]
     }, [items.length, focus, focused, setFocus, onPress])
-    useRegisterShortcuts(shortcuts, scope)
+    // In the scope of the page, which has the keys of a new event: a second list scope would hide them
+    useRegisterShortcuts(shortcuts)
 
     return focus
 }
@@ -137,16 +134,28 @@ function DaySection({
                 </View>
             </View>
             <View className="flex-1 justify-center gap-1.5">
-                <Nothing isVisible={row.items.length === 0} />
+                <Nothing isVisible={row.items.length === 0} date={row.date} />
                 {cards}
             </View>
         </View>
     )
 }
 
-function Nothing({ isVisible }: { isVisible: boolean }) {
+/** 9:00 of a day: where a new event of a day with no time starts. */
+const morningOf = (date: Date) => new Date(new Date(date).setHours(9, 0, 0, 0))
+
+function Nothing({ isVisible, date }: { isVisible: boolean; date: Date }) {
+    const openQuick = useEventDraftStore(s => s.openQuick)
     if (!isVisible) return null
-    return <Text className="text-[13px] text-muted-foreground italic">Nothing planned</Text>
+    return (
+        <Pressable
+            accessibilityRole="button"
+            className="min-h-11 justify-center"
+            onPress={() => openQuick(morningOf(date))}
+        >
+            <Text className="text-[13px] text-muted-foreground italic">Nothing planned</Text>
+        </Pressable>
+    )
 }
 
 function EventCard({

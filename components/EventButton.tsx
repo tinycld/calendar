@@ -11,6 +11,9 @@ interface EventButtonProps extends Omit<ViewProps, 'children'> {
     fill?: PressableProps['style']
     fillClassName?: string
     children: ReactNode
+    /** Beside the button and not in it: a press there is no press of the event */
+    edge?: ReactNode
+    onPressStart?: () => void
 }
 
 /** An event in a view: a button with the title and the time in its name. The caller places it. */
@@ -21,6 +24,8 @@ export function EventButton({
     fill,
     fillClassName = '',
     children,
+    edge,
+    onPressStart,
     ...place
 }: EventButtonProps) {
     return (
@@ -28,12 +33,14 @@ export function EventButton({
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`${item.title}, ${timeLabel}`}
+                onPressIn={onPressStart}
                 onPress={event => onPress(item, event)}
                 className={fillClassName}
                 style={fill}
             >
                 {children}
             </Pressable>
+            {edge}
         </View>
     )
 }

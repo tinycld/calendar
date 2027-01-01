@@ -8,7 +8,7 @@ import {
     presetsWithRule,
 } from './custom-recurrence'
 import { intlClock } from './intl-clock'
-import { contextualPresets, type RuleStart } from './recurrence-text'
+import { contextualPresets, describeRule, type RuleStart } from './recurrence-text'
 
 // A Tuesday, the second one of the month: 09:00 in Berlin
 const start: RuleStart = {
@@ -222,15 +222,22 @@ describe.each([
         })
 
         // With no entry of its own, a picker shows such a rule as no choice, and a save can drop it
-        test('the presets keep a rule that the dialog cannot show', () => {
+        test('the presets keep a rule that the dialog cannot show, as Custom with its words', () => {
+            const labelOf = (rule: string) =>
+                presetsWithRule(start, rule).find(option => option.value === rule)?.label
             const rule = 'FREQ=MONTHLY;BYMONTHDAY=-1'
-            expect(presetsWithRule(start, rule)).toContainEqual({
-                label: 'Custom (from another app)',
-                value: rule,
+            expect(labelOf(rule)).toBe(`Custom: ${describeRule(rule, start)}`)
+            expect(labelOf('FREQ=HOURLY')).toBe('Custom')
+        })
+
+        test('the presets show an unlisted rule of the dialog with its words', () => {
+            expect(presetsWithRule(start, 'FREQ=DAILY;INTERVAL=3')).toContainEqual({
+                label: 'Every 3 days',
+                value: 'FREQ=DAILY;INTERVAL=3',
             })
             const plain = contextualPresets(start)
-            for (const shown of ['', 'FREQ=DAILY', 'FREQ=DAILY;INTERVAL=2']) {
-                expect(presetsWithRule(start, shown)).toEqual(plain)
+            for (const listed of ['', 'FREQ=DAILY']) {
+                expect(presetsWithRule(start, listed)).toEqual(plain)
             }
         })
 

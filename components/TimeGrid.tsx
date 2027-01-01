@@ -1,12 +1,21 @@
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { isToday, toDateString } from '@tinycld/core/shared/lib/dates'
-import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native'
+import { type RefObject, useRef } from 'react'
+import {
+    Pressable,
+    ScrollView,
+    type ScrollViewInstance,
+    StyleSheet,
+    Text,
+    View,
+} from 'react-native'
+import { useCalendarRights } from '../hooks/use-calendar-rights'
 import type { PressItem } from '../hooks/use-calendar-view'
-import { calendarColors } from '../lib/calendar-color'
 import { type GridItem, partOfDay } from '../lib/grid-items'
 import { layoutTimedEvents } from '../lib/layout'
-import { blockTimeOf, hourLabel } from '../lib/view-dates'
-import { EventButton } from './EventButton'
+import { hourLabel, longDayOf } from '../lib/view-dates'
+import { useEventDraftStore } from '../stores/event-draft-store'
+import { TimeBlock } from './TimeBlock'
 
 const HOUR_HEIGHT = 60
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
@@ -33,6 +42,10 @@ export function TimeGrid({
             </Text>
         </View>
     ))
+    const rights = useCalendarRights()
+    const openQuick = useEventDraftStore(s => s.openQuick)
+    // All columns have one width, and a drag to another day needs it
+    const width = useRef(0)
     const columns = days.map((day, index) => (
         <DayColumn
             key={toDateString(day)}
@@ -40,6 +53,11 @@ export function TimeGrid({
             items={items}
             hasBorder={index < days.length - 1}
             onPress={onPress}
+            onSlot={openQuick}
+            writes={rights.writes}
+            columnIndex={index}
+            columnCount={days.length}
+            width={width}
         />
     ))
 
@@ -53,17 +71,29 @@ export function TimeGrid({
     )
 }
 
-function DayColumn({
-    day,
-    items,
-    hasBorder,
-    onPress,
-}: {
+interface DayColumnProps {
     day: Date
     items: GridItem[]
     hasBorder: boolean
     onPress: PressItem
-}) {
+    onSlot: (start: Date) => void
+    writes: (calendar: string) => boolean
+    columnIndex: number
+    columnCount: number
+    width: RefObject<number>
+}
+
+// To the half hour above the press. A key has no place of a press
+function slotOf(day: Date, y: number | undefined) {
+    const start = new Date(day)
+    const halfHours = y === undefined ? 18 : Math.floor((y / HOUR_HEIGHT) * 2)
+    start.setHours(0, halfHours * 30, 0, 0)
+    return start
+}
+
+function DayColumn(props: DayColumnProps) {
+    const { day, items, hasBorder, onPress, onSlot, writes, width } = props
+    const pressedY = useRef<number | undefined>(undefined)
     const borderColor = useThemeColor('border')
     const shown = items.flatMap(item => {
         const part = item.allDay ? null : partOfDay(item, day)
@@ -89,33 +119,19 @@ function DayColumn({
     const blocks = shown.map(({ item }) => {
         const layout = layouts.get(item.key)
         if (!layout) return null
-        const colors = calendarColors(item.color)
-        const timeLabel = blockTimeOf(item.start)
         return (
-            <EventButton
+            <TimeBlock
                 key={item.key}
                 item={item}
-                timeLabel={timeLabel}
+                layout={layout}
                 onPress={onPress}
-                className="absolute z-10 px-px"
-                style={{
-                    top: layout.top,
-                    left: `${layout.left}%`,
-                    width: `${layout.width}%`,
-                    height: Math.max(layout.height - 2, 18),
-                }}
-                fillClassName="h-full overflow-hidden rounded px-1.5 py-0.5"
-                fill={{ backgroundColor: colors.bg }}
-            >
-                <Text
-                    className="text-xs font-semibold"
-                    style={{ color: colors.text }}
-                    numberOfLines={1}
-                >
-                    {item.title}
-                </Text>
-                <BlockTime isVisible={layout.height > 40} time={timeLabel} color={colors.text} />
-            </EventButton>
+                canDrag={item.isMovable === true && writes(item.calendar ?? '')}
+                hasEnd={toDateString(item.end) === toDateString(day)}
+                hourHeight={HOUR_HEIGHT}
+                columnIndex={props.columnIndex}
+                columnCount={props.columnCount}
+                columnWidth={() => width.current}
+            />
         )
     })
 
@@ -124,28 +140,25 @@ function DayColumn({
             testID={`day-column-${toDateString(day)}`}
             className="relative flex-1"
             style={{ borderRightWidth: hasBorder ? 1 : 0, borderRightColor: borderColor }}
+            onLayout={event => {
+                width.current = event.nativeEvent.layout.width
+            }}
         >
             {lines}
+            {/* Below the blocks, which take their own presses */}
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`New event on ${longDayOf(day)}`}
+                className="absolute inset-0"
+                // The press event of the web has no place: the press-in has it
+                onPressIn={event => {
+                    pressedY.current = event.nativeEvent.locationY
+                }}
+                onPress={() => onSlot(slotOf(day, pressedY.current))}
+            />
             {blocks}
             <NowLine isVisible={isToday(day)} />
         </View>
-    )
-}
-
-function BlockTime({
-    isVisible,
-    time,
-    color,
-}: {
-    isVisible: boolean
-    time: string
-    color: string
-}) {
-    if (!isVisible) return null
-    return (
-        <Text className="text-[11px] opacity-90" style={{ color }} numberOfLines={1}>
-            {time}
-        </Text>
     )
 }
 

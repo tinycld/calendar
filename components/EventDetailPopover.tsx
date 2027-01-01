@@ -11,6 +11,7 @@ import { describeRule } from '../lib/recurrence-text'
 import { longDayOf, timeOf } from '../lib/view-dates'
 import { INVITATION_COLOR } from '../shared/colors'
 import { zoneFor } from '../shared/zone-clock'
+import { EventButtons, EventGuests } from './EventActions'
 
 const WIDTH = 360
 
@@ -91,6 +92,10 @@ function Body({ event, times }: Pick<Detail, 'event' | 'times'>) {
                 lines={isSheet ? undefined : 3}
             />
             <Line text={calendar?.name ?? invited} className="mt-2 pl-0.5 text-xs" />
+            <EventGuests event={event} />
+            <View className="mt-3">
+                <EventButtons event={event} onClose={close} />
+            </View>
         </View>
     )
 }

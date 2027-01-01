@@ -1,5 +1,6 @@
 import { MiniCalendar } from '@tinycld/core/client/components/MiniCalendar'
 import {
+    SidebarActionButton,
     SidebarDivider,
     SidebarItem,
     SidebarNav,
@@ -9,7 +10,9 @@ import { usePackageEventSources } from '@tinycld/core/client/lib/event-sources/r
 import { useWorkspaceStore } from '@tinycld/core/client/lib/stores/workspace-store'
 import { CalendarDays, Columns3, Grid3X3, List } from 'lucide-react-native'
 import { View } from 'react-native'
+import { useCalendarRights } from '../hooks/use-calendar-rights'
 import { useCalendarView } from '../hooks/use-calendar-view'
+import { openNewEvent } from '../lib/event-href'
 import type { ViewMode } from '../lib/view-dates'
 import { INVITATION_COLOR } from '../shared/colors'
 import { useCalendarUIStore } from '../stores/calendar-ui-store'
@@ -34,6 +37,7 @@ export function CalendarSidebar() {
 
     return (
         <SidebarNav>
+            <CreateButton isVisible={!view.isPhone} />
             <PhoneViews isVisible={view.isPhone} />
             <MiniCalendar
                 key={view.focusDate.getTime()}
@@ -48,6 +52,13 @@ export function CalendarSidebar() {
             <SidebarSlot name="core.sidebarAfterCalendars" />
         </SidebarNav>
     )
+}
+
+/** A phone has the button on the page. */
+function CreateButton({ isVisible }: { isVisible: boolean }) {
+    const canAdd = useCalendarRights().writable.length > 0
+    if (!isVisible || !canAdd) return null
+    return <SidebarActionButton label="+ Create" onPress={() => openNewEvent()} />
 }
 
 /** The header of a phone has no room for the views, so the drawer has them. */

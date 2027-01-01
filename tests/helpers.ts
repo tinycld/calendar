@@ -21,8 +21,8 @@ export const viewButton = (page: Page, name: 'Day' | 'Week' | 'Month' | 'Schedul
 
 export const seedDay = (clock: Clock, days = 0) => dayAt({ days }, clock)
 
-export async function openCalendar(page: Page) {
-    await login(page)
+export async function openCalendar(page: Page, options?: Parameters<typeof login>[1]) {
+    await login(page, options)
     await navigateToPackage(page, 'calendar')
     await expect(dateLabel(page)).toBeVisible()
 }
