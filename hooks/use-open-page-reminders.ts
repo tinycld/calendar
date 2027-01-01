@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 import { intlClock } from '../lib/intl-clock'
 import schema from '../schema'
 import { remindersBetween } from '../shared/next-reminder'
+import { useNotificationPermissionStore } from '../stores/notification-permission-store'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -68,8 +69,10 @@ export function useOpenPageReminders() {
                 })),
     })
 
+    // With no permission a plan does nothing, so the plan runs again when the user gives it
+    const permission = useNotificationPermissionStore(s => s.permission)
     useEffect(() => {
-        if (data === undefined) return
+        if (data === undefined || permission !== 'granted') return
         const rows = data
             .filter(({ home }) => !home?.is_deleting)
             .map(({ home, ...row }) => ({ ...row, calendarZone: home?.timezone ?? null }))
@@ -83,5 +86,5 @@ export function useOpenPageReminders() {
         planned = wanted
         // They stay planned after the page goes: the user can be on another page of the app
         for (const reminder of reminders) void scheduleNotification(reminder)
-    }, [data])
+    }, [data, permission])
 }

@@ -14,6 +14,7 @@ import { Text, View } from 'react-native'
 import { storedTimes, zoneName } from '../lib/event-form-seed'
 import type { EventFormValues } from '../lib/event-schema'
 import { ruleStartOf } from '../lib/rule-start'
+import { ReminderPermission } from './ReminderPermission'
 import { RepeatPicker } from './RepeatPicker'
 
 export interface CalendarChoice {
@@ -68,6 +69,7 @@ export function EventForm(props: EventFormProps) {
                 min={0}
                 max={10080}
             />
+            <ReminderPermission />
             <ButtonGroup
                 control={control}
                 name="calendar"
