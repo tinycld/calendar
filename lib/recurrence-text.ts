@@ -64,25 +64,29 @@ function isNamed(rule: Rule) {
     if (freq !== 'MONTHLY') return !byMonthDay.length && !bySetPos.length
     const [weekday] = byDay
     if (weekday) {
-        // One position, from `BYDAY` or from `BYSETPOS`
+        // One position, from `BYDAY` or from `BYSETPOS`, and one that has a word
         const isOne = (weekday.position === null) === (bySetPos.length === 1)
-        return byDay.length === 1 && !byMonthDay.length && isOne
+        const position = weekday.position ?? bySetPos[0] ?? 0
+        return byDay.length === 1 && !byMonthDay.length && isOne && ORDINALS.has(position)
     }
     const [day] = byMonthDay
     return !bySetPos.length && (day === undefined || day === -1 || day > 0)
 }
 
+const dayNames = (days: number[]) => days.map(day => DAY_NAMES[day]).join(', ')
+
+// A daily rule with `BYDAY` is a weekly one for each day. With an `INTERVAL` above 1 it is not, and has no words
 function dailyWords({ interval, byDay }: Rule) {
     const days = byDay.map(wanted => wanted.day)
+    if (days.length === 0 || days.length === 7) return every(interval, 'Daily', 'days')
+    if (interval !== 1) return 'Custom repeat'
     const isWorkWeek = days.length === 5 && WEEKDAYS_OF_WORK.every(day => days.includes(day))
-    if (isWorkWeek) return 'Every weekday (Monday to Friday)'
-    return every(interval, 'Daily', 'days')
+    return isWorkWeek ? 'Every weekday (Monday to Friday)' : `Weekly on ${dayNames(days)}`
 }
 
 function weeklyWords({ interval, byDay }: Rule, wall: WallTime) {
     const days = byDay.length ? byDay.map(wanted => wanted.day) : [weekdayOf(wall)]
-    const names = days.map(day => DAY_NAMES[day]).join(', ')
-    return `${every(interval, 'Weekly', 'weeks')} on ${names}`
+    return `${every(interval, 'Weekly', 'weeks')} on ${dayNames(days)}`
 }
 
 function monthlyWords({ interval, byDay, byMonthDay, bySetPos }: Rule, wall: WallTime) {
