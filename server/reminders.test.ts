@@ -292,6 +292,23 @@ describe('a due reminder', () => {
         expect(reached(event)).toEqual(idsOf(owner, viewer))
     })
 
+    // With no row a guest reads what is shared with them, so they are reminded of it
+    test('reaches a guest of the organization with no row, as member and as guest', async () => {
+        const { owner, calendar } = await team(clients)
+        const joined = await clients.signIn('guest')
+        const invited = await clients.signIn('guest')
+        await insert(owner, MEMBERS, memberOf(calendar, joined, 'viewer'))
+        const event = await insert(owner, EVENTS, soon(calendar))
+        await insert(
+            owner,
+            GUESTS,
+            await guestFor({ id: event.id, calendar: calendar.id }, invited)
+        )
+        await makeDue(event)
+        await runJob()
+        expect(reached(event)).toEqual(idsOf(owner, joined, invited))
+    })
+
     // The level `none` refuses the reads of calendar data, so no title and no time go to this person
     test('reaches no member and no guest with the package level none', async () => {
         const { owner, calendar, join } = await team(clients)

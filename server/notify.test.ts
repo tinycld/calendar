@@ -291,6 +291,17 @@ describe('a new guest', () => {
     })
 })
 
+// With no row a guest reads what is shared with them, so they hear of it
+test('a guest with no row gets the notifications of a membership and of an invitation', async () => {
+    const { owner, calendar, event } = await team(clients)
+    const guest = await clients.signIn('guest')
+    await insert(owner, MEMBERS, memberOf(calendar, guest, 'viewer'))
+    await insert(owner, GUESTS, await guestFor(event, guest))
+
+    expect(await noticesOf(guest, 'calendar_invite')).toHaveLength(1)
+    expect(await noticesOf(guest, 'calendar_event_invite')).toHaveLength(1)
+})
+
 test('a person with the package level none gets no invitation', async () => {
     const admin = await clients.signIn('admin')
     const { owner, calendar, event } = await team(clients)

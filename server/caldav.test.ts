@@ -935,13 +935,79 @@ describe('the access to the package', () => {
         deleteCalendar: 403,
     }
 
+    const NO_ACCESS = {
+        propfind: 404,
+        get: 404,
+        multiget: 404,
+        query: 404,
+        freeBusy: 404,
+        sync: 404,
+        putNew: 404,
+        putOver: 404,
+        copy: 404,
+        move: 404,
+        delete: 404,
+        mkcalendar: 403,
+        rename: 404,
+        ownColor: 404,
+        deleteCalendar: 404,
+    }
+
     test('read-only access refuses each write', async () => {
         expect(await statusesAfter(user => setAccess(user, 'readonly'))).toEqual(REFUSED)
     })
 
-    // As in the app (CONVERSION.md "Package access"): the guard refuses the writes, and the rules decide the reads
-    test('no access refuses each write, and the reads stay', async () => {
-        expect(await statusesAfter(user => setAccess(user, 'none'))).toEqual(REFUSED)
+    // As in the app (CONVERSION.md "Package access"): the rules refuse the reads, and the writes find nothing
+    test('no access refuses each read and each write', async () => {
+        expect(await statusesAfter(user => setAccess(user, 'none'))).toEqual(NO_ACCESS)
+    })
+
+    test('with no access the home lists no calendar, and no text of an event comes', async () => {
+        const { owner, calendar, path } = await team()
+        const mine = await personalOf(owner)
+        const event = await fromPhone(owner, calendar, uid => ics(uid, `${SECRET} plan`))
+        const shared = await team()
+        await shared.join('editor', owner)
+        const before = await propfind(owner, homeOf(owner))
+        for (const found of [mine, calendar, shared.calendar]) {
+            expect(before.text).toContain(found.id)
+        }
+        const { token } = await sync(owner, path)
+
+        await setAccess(owner, 'none')
+
+        const home = await propfind(owner, homeOf(owner))
+        expect(home.status, home.text).toBe(207)
+        for (const found of [mine, calendar, shared.calendar]) {
+            expect(home.text).not.toContain(found.id)
+        }
+        const answers = [
+            await dav(owner, 'GET', event.path),
+            await multiget(owner, path, [event.path]),
+            await query(owner, path),
+            await report(
+                owner,
+                path,
+                `<D:sync-collection ${NS}><D:sync-token>${token}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/><C:calendar-data/></D:prop></D:sync-collection>`,
+                '0'
+            ),
+        ]
+        for (const answer of answers) expect(answer.text).not.toContain(SECRET)
+        // A read makes no new calendar for the phone
+        expect((await server.records.get(CALENDARS, mine.id))?.owner).toBe(owner.id)
+        expect((await server.records.get(EVENTS, event.id))?.title).toBe(`${SECRET} plan`)
+    })
+
+    test('with no access a guest of an event and a member lose them', async () => {
+        const { owner, calendar, path, join } = await team()
+        const viewer = await join('viewer')
+        const made = await fromPhone(owner, calendar)
+        const view = `${pathOf(viewer, calendar)}${made.path.split('/').at(-1)}`
+        expect((await dav(viewer, 'GET', view)).status).toBe(200)
+        await setAccess(viewer, 'none')
+        expect((await dav(viewer, 'GET', view)).status).toBe(404)
+        expect((await propfind(viewer, homeOf(viewer))).text).not.toContain(calendar.id)
+        expect((await dav(owner, 'GET', `${path}${view.split('/').at(-1)}`)).status).toBe(200)
     })
 
     test('a disabled user gets nothing', async () => {
