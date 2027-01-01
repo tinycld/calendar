@@ -1,6 +1,6 @@
 import { type AdminDb, hooks, jobs, type ReadDb, reject } from 'ferrobase:server'
 import { and, eq, inList, isNull, ne, or } from '@ferrobase/client/filter'
-import { guestEmail } from '../shared/email.ts'
+import { guestEmail } from '@tinycld/calendar/shared/email'
 import { fields } from './ferrobase-fields.ts'
 import { partsOf } from './parts.ts'
 

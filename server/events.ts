@@ -1,7 +1,7 @@
 import { hooks, reject } from 'ferrobase:server'
-// By the package name: the app imports the files of `recurrence.ts` too
+// By the npm name: with a relative import, the build takes the file as server code, and the app cannot import it
+import { visibilityOfText } from '@tinycld/calendar/shared/ics-class'
 import { recurrenceEnd } from '@tinycld/calendar/shared/recurrence-end'
-import { visibilityOfText } from '../shared/ics-class.ts'
 import { keepAuthor } from './author.ts'
 
 // The UID of a busy copy. A writer with such a UID on another event could stop an event from becoming private, because a

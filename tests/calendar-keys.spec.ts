@@ -20,5 +20,6 @@ test('the keys t then c open the calendar from another page', async ({ page }) =
     await waitForKey(page)
     await page.keyboard.press('t')
     await page.keyboard.press('c')
-    await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toBeVisible()
+    // The heading of the page is the date of the view
+    await expect(page.getByTestId('calendar-date-label')).toBeVisible()
 })
