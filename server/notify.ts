@@ -100,17 +100,19 @@ const ofEvent = {
         (await audienceOf(db, id, reader.id)).length > 0,
 } as const
 
+const ofCalendar = {
+    package: 'calendar',
+    access: 'record',
+    canRead: async (reader: Reader, { id }: { id: string }, db: ReadDb) =>
+        (await openCalendar(db, id)) !== null &&
+        (await mayHear(db, reader.id)) &&
+        canRead(reader, CALENDARS, id),
+} as const
+
 provideNotificationKinds('calendar', [
-    {
-        type: 'calendar_invite',
-        package: 'calendar',
-        access: 'record',
-        isMutable: true,
-        canRead: async (reader, { id }, db) =>
-            (await openCalendar(db, id)) !== null &&
-            (await mayHear(db, reader.id)) &&
-            canRead(reader, CALENDARS, id),
-    },
+    { type: 'calendar_invite', ...ofCalendar, isMutable: true },
+    // A person cannot switch it off: it tells that something they asked for did not occur
+    { type: 'calendar_delete_stopped', ...ofCalendar, isMutable: false },
     { type: 'calendar_event_invite', ...ofEvent },
     { type: 'calendar_reminder', ...ofEvent },
 ])
@@ -135,6 +137,26 @@ async function inviteMember(db: ReadDb, id: string) {
             record: { collection: CALENDARS, id: row.calendar },
         },
         { key: `member:${id}` }
+    )
+}
+
+/**
+ * For the person who asked for a delete that stopped. Call it in the transaction that frees the calendar, after that
+ * write. One job tells one time.
+ */
+export async function tellDeleteStopped(db: ReadDb, id: string, userId: string, jobId: string) {
+    const calendar = await openCalendar(db, id)
+    if (calendar === null || !(await mayHear(db, userId))) return
+    await notifications.notifyUsers(
+        [userId],
+        {
+            type: 'calendar_delete_stopped',
+            title: `Calendar not deleted: ${calendar.name}`,
+            body: 'The delete did not complete. Some events can be gone. You can delete the calendar again.',
+            path: CALENDAR_PATH,
+            record: { collection: CALENDARS, id },
+        },
+        { key: `delete-stopped:${jobId}` }
     )
 }
 
