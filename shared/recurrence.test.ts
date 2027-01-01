@@ -195,6 +195,14 @@ describe.each([
         expect(walk(hostile, late, intlClock).steps).toBeLessThanOrEqual(300)
     })
 
+    test('a walk that ends at the limit of days says that it is cut', () => {
+        const daily = event('FREQ=DAILY;COUNT=999999', '1930-01-01T08:00Z')
+        const all = range('1930-01-01T00:00Z', '9999-01-01T00:00Z')
+        expect(walk(daily, all, intlClock, null, Number.POSITIVE_INFINITY).isCut).toBe(true)
+        const short = range('1930-01-01T00:00Z', '1930-02-01T00:00Z')
+        expect(walk(daily, short, intlClock).isCut).toBeUndefined()
+    })
+
     test('a daily series with COUNT reaches 100 years', () => {
         const long = event('FREQ=DAILY;COUNT=999999', '1930-01-01T08:00Z')
         expect(datesOf(long, '2030-01-01T00:00Z', '2030-01-02T00:00Z')).toEqual(['2030-01-01'])
