@@ -58,7 +58,7 @@ const COPIED = [
     'recurrence_end',
     'busy_status',
 ]
-const OF_THE_COPY = ['id', 'title', 'ical_uid', 'is_busy_copy', 'busy_for', 'updated']
+const OF_THE_COPY = ['id', 'title', 'ical_uid', 'is_busy_copy', 'busy_for', 'updated', 'dav_name']
 const NOT_COPIED = [
     'description',
     'location',
@@ -69,7 +69,6 @@ const NOT_COPIED = [
     'kind',
     'ics',
     'ics_mark',
-    'dav_name',
 ]
 
 const SECRET = {
@@ -154,6 +153,8 @@ describe('the busy copy', () => {
             is_busy_copy: true,
             busy_for: secret.id,
         })
+        // Its own name: no other resource of the calendar has its address
+        expect(whole.dav_name).toMatch(/^busy-.+\.ics$/)
         const defaults: Record<string, unknown> = { visibility: 'default', kind: 'VEVENT' }
         for (const field of NOT_COPIED) {
             const empty = defaults[field] ?? null

@@ -10,7 +10,7 @@ import {
     testClients,
     update,
 } from '@tinycld/core/server-test-helpers'
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, onTestFinished, test } from 'vitest'
 import { type ServerWithDatabase, startWithDatabase } from '../tests/server-database'
 import {
     CALENDARS,
@@ -290,6 +290,23 @@ describe('the owner gives the calendar away', () => {
         expect(await calendarRow(calendar)).toMatchObject({ owner: owner.id })
     })
 
+    test('the new owner needs full access to the package', async () => {
+        const owner = await newUser()
+        const calendar = await newCalendar(owner)
+        for (const access of ['readonly', 'none']) {
+            const heir = await newUser()
+            await join(owner, calendar, heir, 'viewer')
+            await setAccess(heir, access)
+            await expect(give(owner, calendar, heir)).rejects.toMatchObject({
+                ...refused('new_owner_no_access'),
+                message:
+                    'This person does not have full access to Calendar. An admin can change the access.',
+            })
+        }
+        expect(await calendarRow(calendar)).toMatchObject({ owner: owner.id })
+        expect(countOf('calendar_members', calendar)).toBe(2)
+    })
+
     test('of two calls at one time, one wins', async () => {
         const owner = await newUser()
         const calendar = await newCalendar(owner)
@@ -391,6 +408,54 @@ describe('the function that deletes', () => {
         await settleJobs(server)
         expect(await calendarRow(calendar)).toBeNull()
         expect(eventsOf(calendar)).toBe(0)
+    })
+
+    test('each delete of a calendar has its own entry', async () => {
+        const owner = await newUser()
+        const calendar = await newCalendar(owner)
+        for (const entries of [1, 2]) {
+            if (entries > 1) await newCalendar(owner, { id: calendar.id })
+            await fill(owner, calendar, 201)
+            expect(await deleteCalendar(owner, calendar)).toEqual({ state: 'deleting' })
+            await settleJobs(server)
+            expect(await calendarRow(calendar)).toBeNull()
+            expect(auditOf(calendar.id, 'deleted')).toHaveLength(entries)
+        }
+    })
+
+    test('a second run of the same job writes no second entry', async () => {
+        const owner = await newUser()
+        const calendar = await newCalendar(owner)
+        await fill(owner, calendar, 201)
+        // As a server that stops after the work of a run and before it takes the job away: the same job is there one
+        // more time
+        withDatabase(database => {
+            const columns = database
+                .prepare('PRAGMA table_info(_jobs)')
+                .all()
+                .map(column => String(column.name))
+            const values = columns.map(name => (name === 'state' ? "'waiting'" : `old.${name}`))
+            database.exec(
+                `CREATE TABLE second_run (job TEXT);
+                CREATE TRIGGER run_again AFTER DELETE ON _jobs
+                WHEN old.name = '${JOB}' AND NOT EXISTS (SELECT 1 FROM second_run)
+                BEGIN
+                    INSERT INTO second_run VALUES (old.id);
+                    INSERT INTO _jobs (${columns.join()}) VALUES (${values.join()});
+                END`
+            )
+        })
+        onTestFinished(() =>
+            withDatabase(database => database.exec('DROP TRIGGER run_again; DROP TABLE second_run'))
+        )
+        await deleteCalendar(owner, calendar)
+        await settleJobs(server)
+
+        const again = withDatabase(database => database.prepare('SELECT * FROM second_run').all())
+        expect(again).toHaveLength(1)
+        expect(await deleteJobs()).toEqual([])
+        expect(await calendarRow(calendar)).toBeNull()
+        expect(auditOf(calendar.id, 'deleted')).toHaveLength(1)
     })
 
     test('1,200 events, also private ones with guests', async () => {

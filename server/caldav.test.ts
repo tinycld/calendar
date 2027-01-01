@@ -304,7 +304,7 @@ describe('the events', () => {
         expect((await dav(owner, 'GET', path)).status).toBe(404)
     })
 
-    test('an editor who changes an event does not become its creator', async () => {
+    test('a PUT of an editor keeps the creator of the event', async () => {
         const { owner, calendar, join } = await team()
         const editor = await join('editor')
         const { uid, id, path } = await fromPhone(owner, calendar)
@@ -521,7 +521,7 @@ async function hidden() {
         view,
         secret,
         copy: String(copy.id),
-        copyPath: `${view}${copy.id}.ics`,
+        copyPath: `${view}${copy.dav_name}`,
         secretPath: `${view}${secret.path.split('/').at(-1)}`,
     }
 }
@@ -596,7 +596,7 @@ describe('a viewer of a private event', () => {
         await update(owner, EVENTS, made.id, { visibility: 'default' })
         const back = await sync(viewer, view, next.token)
         expect(back.text).toContain(SECRET)
-        expect(back.text).toContain(`${view}${copy.id}.ics`)
+        expect(back.text).toContain(`${view}${copy.dav_name}`)
         expect(back.text).not.toContain('SUMMARY:Busy')
     })
 
@@ -676,6 +676,42 @@ describe('a viewer of a private event', () => {
         }
         expect(await privileges(editor, pathOf(editor, calendar))).toContain('bind')
         expect(await privileges(owner, path)).toContain('bind')
+    })
+})
+
+describe('the address of a busy copy', () => {
+    const hrefsOf = (text: string) =>
+        [...text.matchAll(/<D:href>([^<]+\.ics)<\/D:href>/g)].map(found => found[1]).sort()
+
+    test('a PUT of an editor at the id of the copy gives no second resource there', async () => {
+        const { calendar, join, viewer, view, copy } = await hidden()
+        const editor = await join('editor')
+        const atId = await put(
+            editor,
+            `${pathOf(editor, calendar)}${copy}.ics`,
+            ics(newId(), 'At the id')
+        )
+        expect(atId.status, atId.text).toBe(201)
+        const hrefs = hrefsOf((await propfind(viewer, view)).text)
+        expect(hrefs).toHaveLength(2)
+        expect(new Set(hrefs).size).toBe(2)
+    })
+
+    test('a PUT of an editor at the name of the copy is refused', async () => {
+        const { calendar, join, viewer, view, copy } = await hidden()
+        const editor = await join('editor')
+        const name = String((await eventRow(copy)).dav_name)
+        expect(name).not.toBe(`${copy}.ics`)
+        const atName = await put(
+            editor,
+            `${pathOf(editor, calendar)}${name}`,
+            ics(newId(), 'At the name')
+        )
+        // The unique index on the name of a calendar: `dav` says only that there is a conflict
+        expect(atName.status, atName.text).toBe(409)
+        expect(atName.text).not.toContain(SECRET)
+        expect(hrefsOf((await propfind(viewer, view)).text)).toEqual([`${view}${name}`])
+        expect((await dav(viewer, 'GET', `${view}${name}`)).text).toContain('SUMMARY:Busy')
     })
 })
 

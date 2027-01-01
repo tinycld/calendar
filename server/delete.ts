@@ -34,7 +34,11 @@ const release = (tx: Tx, id: string) =>
  * One transaction: a part of the events, or the calendar when no event is left. Each write has the rules of the person who
  * asked for the delete. True when nothing is left to do.
  */
-async function deletePart(tx: Tx, { calendar: id, user: userId, via }: Deletion): Promise<boolean> {
+async function deletePart(
+    tx: Tx,
+    { calendar: id, user: userId, via }: Deletion,
+    jobId: string
+): Promise<boolean> {
     const calendar = await tx.get(CALENDARS, id, { fields: ['owner', 'is_deleting'] })
     if (calendar === null) return true
     if (!calendar.is_deleting) {
@@ -63,8 +67,9 @@ async function deletePart(tx: Tx, { calendar: id, user: userId, via }: Deletion)
     }
     await user.delete(CALENDARS, id)
     // A job is no user for the log of the records, so it writes the entry of the calendar itself
+    // A person chooses the id of a calendar and can use it again, so the job names the delete
     await auditEvent(tx, {
-        key: id,
+        key: jobId,
         verb: 'deleted',
         resourceType: CALENDARS,
         resourceId: id,
@@ -74,7 +79,7 @@ async function deletePart(tx: Tx, { calendar: id, user: userId, via }: Deletion)
     return true
 }
 
-async function deleteInParts(db: AdminDb, deletion: Deletion): Promise<boolean> {
+async function deleteInParts(db: AdminDb, deletion: Deletion, jobId: string): Promise<boolean> {
     const end = Date.now() + RUN_BUDGET_MS
     const { calendar: id } = deletion
     while (Date.now() < end) {
@@ -85,7 +90,7 @@ async function deleteInParts(db: AdminDb, deletion: Deletion): Promise<boolean> 
         })
         // The key of the part: a run again finds other events, so the place of a write in the run says nothing
         const key = first ? `delete-part-${first.id}` : `delete-calendar-${id}`
-        const isDone = await db.transaction(tx => deletePart(tx, deletion), { key })
+        const isDone = await db.transaction(tx => deletePart(tx, deletion, jobId), { key })
         if (isDone) return true
     }
     return false
@@ -97,7 +102,7 @@ jobs.define<Deletion>(
         // Any installed package can enqueue a job, so the job trusts only the rows: `is_deleting` and `owner`
         const deletion = payloadOf.parse(payload)
         try {
-            if (!(await deleteInParts(db, deletion))) {
+            if (!(await deleteInParts(db, deletion, job.id))) {
                 await jobs.enqueue(DELETE_JOB, deletion, { key: deleteKey(deletion.calendar) })
             }
         } catch (error) {
