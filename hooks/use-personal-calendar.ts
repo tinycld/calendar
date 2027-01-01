@@ -23,9 +23,12 @@ export function usePersonalCalendar() {
                 .findOne(),
         { queryKey: ['personal-calendar'] }
     )
-    useQuery({
+    const open = useQuery({
         queryKey: ['calendar-personal', userId],
         queryFn: () => (connection as Connection<Rpc>).call('calendar.openCalendars', null),
         enabled: access === 'full' && isReady && !data,
+        // The page says that it failed, and the user tries again
+        retry: false,
     })
+    return { isFailed: open.isError && !data, retry: () => void open.refetch() }
 }

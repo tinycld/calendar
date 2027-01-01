@@ -1,0 +1,71 @@
+// What the calendar page says when the server refuses. Each test has its own server
+import {
+    changeRole,
+    expect,
+    loginAs,
+    navigateToPackage,
+    newMemberOf,
+    test,
+} from '@tinycld/core/e2e-helpers'
+import { button } from './form-helpers'
+import {
+    addEvent,
+    calendarBox,
+    openCalendar,
+    openLink,
+    refuseSubscriptions,
+    seedDay,
+} from './helpers'
+
+type Page = Parameters<typeof openCalendar>[0]
+
+/** The server refuses the first call of `name`. Call it before the page loads the app. */
+async function refuseFirstCall(page: Page, name: string) {
+    let isRefused = false
+    await page.routeWebSocket('**/ws', socket => {
+        const server = socket.connectToServer()
+        socket.onMessage(message => {
+            const request: Record<string, unknown> = JSON.parse(String(message))
+            if (isRefused || request.t !== 'call' || request.name !== name) server.send(message)
+            else {
+                isRefused = true
+                const code = 'server_error'
+                socket.send(JSON.stringify({ t: 'error', id: request.id, code, message: 'text' }))
+            }
+        })
+    })
+}
+
+test('a personal calendar that was not made says so, with another try', async ({
+    page,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    // A guest gets no calendar at the create, and one who becomes a member gets it at the first open of the page
+    const { id, email, password } = await newMemberOf(server, 'guest')
+    await changeRole(server, id, 'member')
+    await refuseFirstCall(page, 'calendar.openCalendars')
+    await loginAs(page, email, password, { startAt: server.url })
+    await navigateToPackage(page, 'calendar')
+
+    await expect(page.getByRole('alert')).toContainText('Your calendar was not made')
+    await button(page, 'Try again').click()
+    await expect(calendarBox(page, 'New User')).toBeVisible()
+    await expect(page.getByText('Your calendar was not made')).toHaveCount(0)
+})
+
+test('a linked event that does not load says so', async ({
+    page,
+    seedClock,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    const day = seedDay(seedClock)
+    const event = await addEvent(server, 'Linked', Date.parse(`${day}T07:00:00Z`))
+    await refuseSubscriptions(page, 'calendar/events', 'server_error')
+    await openCalendar(page, { startAt: server.url })
+    await openLink(page, { date: day, event })
+
+    await expect(page.getByText('The event of this link did not load.')).toBeVisible()
+    await expect(page.getByText('This event is not there, or you cannot open it.')).toHaveCount(0)
+})

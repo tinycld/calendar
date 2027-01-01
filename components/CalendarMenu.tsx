@@ -3,15 +3,15 @@ import { Button } from '@tinycld/core/client/ui/button'
 import { ColorPickerGrid } from '@tinycld/core/client/ui/color-picker/ColorPickerGrid'
 import { Menu } from '@tinycld/core/client/ui/menu'
 import { MoreVertical } from 'lucide-react-native'
-import { CALENDAR_COLOR_SWATCHES, normalizeCalendarColor } from '../shared/colors'
-
-const SWATCHES = CALENDAR_COLOR_SWATCHES.map(hex => ({ hex, label: hex }))
+import { normalizeCalendarColor } from '../shared/colors'
+import { SWATCHES } from './swatches'
 
 interface CalendarMenuProps {
     name: string
     color: string
     canColor: boolean
     onShowOnly: () => void
+    onSettings: () => void
     onColorChange: (color: string) => void
 }
 
@@ -20,6 +20,7 @@ export function CalendarMenu({
     color,
     canColor,
     onShowOnly,
+    onSettings,
     onColorChange,
 }: CalendarMenuProps) {
     const muted = useThemeColor('muted-foreground')
@@ -34,6 +35,7 @@ export function CalendarMenu({
             title={name}
         >
             <Menu.Item label="Display this only" onSelect={onShowOnly} />
+            <Menu.Item label="Settings & sharing" onSelect={onSettings} />
             <ColorItems isVisible={canColor} color={color} onColorChange={onColorChange} />
         </Menu>
     )

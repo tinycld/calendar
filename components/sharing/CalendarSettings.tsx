@@ -1,0 +1,322 @@
+import { useFerrobase } from '@ferrobase/client/react'
+import { KeyboardScrollView } from '@tinycld/core/client/components/KeyboardScrollView'
+import { PageHeading } from '@tinycld/core/client/components/PageHeading'
+import {
+    type ScopeOwner,
+    useRegisterShortcuts,
+    useShortcutScope,
+} from '@tinycld/core/client/lib/shortcuts'
+import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
+import { useLeaveGuard } from '@tinycld/core/client/lib/use-leave-guard'
+import { Button } from '@tinycld/core/client/ui/button'
+import { ConfirmDialog } from '@tinycld/core/client/ui/ConfirmDialog'
+import { ColorPickerGrid } from '@tinycld/core/client/ui/color-picker/ColorPickerGrid'
+import { ShortcutButton } from '@tinycld/core/client/ui/shortcut-button'
+import { ArrowLeft } from 'lucide-react-native'
+import { useMemo, useState } from 'react'
+import { Text, View } from 'react-native'
+import type { CalendarActions } from '../../hooks/use-calendar-actions'
+import type { CalendarRow } from '../../hooks/use-calendars'
+import { useColorChange } from '../../hooks/use-color-change'
+import { useDetailsForm } from '../../hooks/use-details-form'
+import { type SettingsRights, settingsRights } from '../../lib/settings-rights'
+import { normalizeCalendarColor } from '../../shared/colors'
+import { SWATCHES } from '../swatches'
+import { DeleteCalendarDialog } from './DeleteCalendarDialog'
+import { DetailsForm } from './DetailsForm'
+import { PeopleSection } from './PeopleSection'
+
+interface CalendarSettingsProps {
+    calendar: CalendarRow
+    access: string
+    actions: CalendarActions
+    onBack: () => void
+}
+
+export function CalendarSettings({ calendar, access, actions, onBack }: CalendarSettingsProps) {
+    const { userId } = useFerrobase()
+    const rights = settingsRights(calendar, { userId: userId ?? '', access, role: calendar.role })
+    const details = useDetailsForm(calendar.id)
+    const scopeOwner = useShortcutScope('compose')
+    const leave = useLeaveGuard(details.isDirty)
+    useBackKey(scopeOwner, onBack)
+    // A form with changes stays, with the reason: the typed text must not go with the right
+    const showsForm = rights.canEdit || details.isDirty
+
+    return (
+        <View className="flex-1 bg-background">
+            <Header
+                name={calendar.name}
+                onBack={onBack}
+                details={details}
+                isEditor={showsForm}
+                canSave={rights.canEdit}
+                scopeOwner={scopeOwner}
+            />
+            <Notice
+                isVisible={calendar.is_deleting}
+                text="This calendar is being deleted. It takes no new events."
+            />
+            <Notice
+                isVisible={showsForm && !rights.canEdit && !calendar.is_deleting}
+                text="You can no longer change this calendar."
+            />
+            <KeyboardScrollView className="flex-1" contentContainerClassName="px-5 pb-10">
+                <View className="w-full max-w-[640px] gap-8">
+                    <Details
+                        isEditor={showsForm}
+                        details={details}
+                        colorLabel={calendar.membershipId ? 'Calendar color' : 'Color'}
+                    />
+                    <OwnColor isVisible={rights.hasOwnColor} calendar={calendar} />
+                    <PeopleSection
+                        calendar={calendar}
+                        userId={userId ?? ''}
+                        rights={rights}
+                        actions={actions}
+                        scopeOwner={scopeOwner}
+                    />
+                    <Endings
+                        calendar={calendar}
+                        rights={rights}
+                        actions={actions}
+                        scopeOwner={scopeOwner}
+                    />
+                </View>
+            </KeyboardScrollView>
+            <ConfirmDialog
+                isOpen={leave.isConfirming}
+                onClose={leave.cancel}
+                onConfirm={leave.discard}
+                title="Leave without saving?"
+                message="Your changes are lost."
+                confirmLabel="Leave"
+                requiresServer={false}
+                isDestructive
+            />
+        </View>
+    )
+}
+
+function useBackKey(scopeOwner: ScopeOwner, onBack: () => void) {
+    const keys = useMemo(
+        () => [
+            {
+                id: 'calendar.settings.back',
+                keys: 'Escape',
+                scope: 'compose' as const,
+                group: 'Calendar',
+                description: 'Back',
+                run: onBack,
+            },
+        ],
+        [onBack]
+    )
+    useRegisterShortcuts(keys, scopeOwner)
+}
+
+type Details = ReturnType<typeof useDetailsForm>
+
+interface HeaderProps {
+    name: string
+    onBack: () => void
+    details: Details
+    isEditor: boolean
+    canSave: boolean
+    scopeOwner: ScopeOwner
+}
+
+/** Outside the scroll view: Save stays in view above a keyboard. */
+function Header({ name, onBack, details, isEditor, canSave, scopeOwner }: HeaderProps) {
+    const muted = useThemeColor('muted-foreground')
+    return (
+        <View className="flex-row items-center gap-3 px-5 pt-5 pb-3">
+            <Button variant="ghost" size="icon" accessibilityLabel="Back" onPress={onBack}>
+                <ArrowLeft size={20} color={muted} />
+            </Button>
+            <View className="min-w-0 flex-1">
+                <Text className="text-xs text-muted-foreground">Calendar settings</Text>
+                <PageHeading numberOfLines={1} className="text-xl font-bold text-foreground">
+                    {name}
+                </PageHeading>
+            </View>
+            <SaveButton
+                isVisible={isEditor}
+                isDisabled={!canSave || !details.isDirty || details.isSaving}
+                onPress={details.save}
+                scopeOwner={scopeOwner}
+            />
+        </View>
+    )
+}
+
+function SaveButton({
+    isVisible,
+    isDisabled,
+    onPress,
+    scopeOwner,
+}: {
+    isVisible: boolean
+    isDisabled: boolean
+    onPress: () => void
+    scopeOwner: ScopeOwner
+}) {
+    if (!isVisible) return null
+    return (
+        <ShortcutButton
+            label="Save"
+            shortcut={{ keys: '$mod+Enter', scope: 'compose', allowInInputs: true }}
+            scopeOwner={scopeOwner}
+            onPress={onPress}
+            isDisabled={isDisabled}
+            size="sm"
+            serverAction
+        />
+    )
+}
+
+function Notice({ isVisible, text }: { isVisible: boolean; text: string }) {
+    if (!isVisible) return null
+    return (
+        <View role="alert" className="border-b border-border bg-surface-secondary px-5 py-2">
+            <Text className="text-sm text-foreground">{text}</Text>
+        </View>
+    )
+}
+
+function Details({
+    isEditor,
+    details,
+    colorLabel,
+}: {
+    isEditor: boolean
+    details: Details
+    colorLabel: string
+}) {
+    if (isEditor) {
+        return (
+            <DetailsForm
+                control={details.control}
+                refusal={details.refusal}
+                colorLabel={colorLabel}
+            />
+        )
+    }
+    if (!details.description) return null
+    return <Text className="text-sm text-foreground">{details.description}</Text>
+}
+
+/** Each member can have an own colour of a shared calendar. */
+function OwnColor({ isVisible, calendar }: { isVisible: boolean; calendar: CalendarRow }) {
+    const changeColor = useColorChange()
+    if (!isVisible) return null
+    return (
+        <View role="group" aria-label="Your color">
+            <Text className="text-sm font-semibold text-foreground">Your color</Text>
+            <ColorPickerGrid
+                selected={normalizeCalendarColor(calendar.color)}
+                onSelect={color => changeColor(calendar, color)}
+                palette={SWATCHES}
+            />
+        </View>
+    )
+}
+
+interface EndingsProps {
+    calendar: CalendarRow
+    rights: SettingsRights
+    actions: CalendarActions
+    scopeOwner: ScopeOwner
+}
+
+/** The two ways to be done with a calendar: a member leaves it, the owner deletes it. */
+function Endings({ calendar, rights, actions, scopeOwner }: EndingsProps) {
+    const [asked, setAsked] = useState<'leave' | 'delete' | null>(null)
+    const close = () => setAsked(null)
+    const { membershipId } = calendar
+
+    return (
+        <View className="flex-row gap-3">
+            <EndButton
+                isVisible={rights.canLeave}
+                label="Leave this calendar"
+                keys="l"
+                scopeOwner={scopeOwner}
+                onPress={() => setAsked('leave')}
+            />
+            <EndButton
+                isVisible={rights.canDelete}
+                label="Delete calendar"
+                keys="Delete"
+                scopeOwner={scopeOwner}
+                onPress={() => setAsked('delete')}
+            />
+            <ConfirmDialog
+                isOpen={asked === 'leave' && rights.canLeave}
+                onClose={close}
+                onConfirm={() => {
+                    if (membershipId) actions.leave(membershipId, { onSettled: close })
+                }}
+                title="Leave this calendar?"
+                message={`You will not see "${calendar.name}" and its events any more.`}
+                confirmLabel="Leave"
+                isSubmitting={actions.isLeaving}
+                isDestructive
+            />
+            <Deleting
+                isVisible={asked === 'delete' && rights.canDelete}
+                calendar={calendar}
+                actions={actions}
+                onClose={close}
+            />
+        </View>
+    )
+}
+
+function EndButton({
+    isVisible,
+    label,
+    keys,
+    scopeOwner,
+    onPress,
+}: {
+    isVisible: boolean
+    label: string
+    keys: string
+    scopeOwner: ScopeOwner
+    onPress: () => void
+}) {
+    if (!isVisible) return null
+    return (
+        <ShortcutButton
+            label={label}
+            shortcut={{ keys, scope: 'compose' }}
+            scopeOwner={scopeOwner}
+            onPress={onPress}
+            variant="outline"
+            size="sm"
+        />
+    )
+}
+
+function Deleting({
+    isVisible,
+    calendar,
+    actions,
+    onClose,
+}: {
+    isVisible: boolean
+    calendar: CalendarRow
+    actions: CalendarActions
+    onClose: () => void
+}) {
+    if (!isVisible) return null
+    return (
+        <DeleteCalendarDialog
+            calendar={calendar}
+            isDeleting={actions.isRemoving}
+            onConfirm={() => actions.remove(undefined, { onSettled: onClose })}
+            onClose={onClose}
+        />
+    )
+}

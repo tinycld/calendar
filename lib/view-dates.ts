@@ -33,20 +33,24 @@ export function viewModeOf(text: string | undefined): ViewMode {
     return 'week'
 }
 
+const DAY = 86_400_000
+
 /**
  * The day that the views show: of `date`, else of the instant `at` of a link, else today. An all-day event is at
- * midnight UTC of its day, so its day is the UTC date of `at` and not the day of the device.
+ * midnight UTC of its day, so its day is the UTC date of `at` and not the day of the device. `isAllDay` is undefined
+ * while the event loads: then an instant at midnight UTC counts as all-day, which every all-day `at` is.
  */
 export function focusDateOf(
     date: string | undefined,
     at: string | undefined,
-    isAllDay = false
+    isAllDay?: boolean
 ): Date {
     const named = date ? fromDateString(date) : null
     if (named) return named
     const instant = new Date(Number(at || Number.NaN))
     if (Number.isNaN(instant.getTime())) return startOfDay(new Date())
-    const utcDay = isAllDay ? fromDateString(instant.toISOString().slice(0, 10)) : null
+    const isDay = isAllDay ?? instant.getTime() % DAY === 0
+    const utcDay = isDay ? fromDateString(instant.toISOString().slice(0, 10)) : null
     return utcDay ?? startOfDay(instant)
 }
 

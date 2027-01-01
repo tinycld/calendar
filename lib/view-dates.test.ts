@@ -24,6 +24,17 @@ describe('the day of a link, west of UTC', () => {
         expect(focusDateOf(undefined, instant, false)).toEqual(at(3))
     })
 
+    // While the event of a link loads, nothing says if it is all-day. An all-day `at` is always midnight UTC
+    test('with no event yet, an instant at midnight UTC opens its UTC day', () => {
+        const instant = String(Date.UTC(2027, 0, 4))
+        expect(focusDateOf(undefined, instant)).toEqual(at(4))
+    })
+
+    test('with no event yet, another instant opens the day of the device', () => {
+        const instant = String(Date.UTC(2027, 0, 4, 3))
+        expect(focusDateOf(undefined, instant)).toEqual(at(3))
+    })
+
     test('the date of the address wins', () => {
         const instant = String(Date.UTC(2027, 0, 4))
         expect(focusDateOf('2027-01-09', instant, true)).toEqual(at(9))
