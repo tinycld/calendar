@@ -69,7 +69,7 @@ run fails.
 ## The recipe this exists for
 
 **Turn a message into a reminder.** When a message arrives, if the subject
-contains `invoice`, create an event titled `{{subject}}` starting in 3 days
+contains `invoice`, create an event titled `{{ subject }}` starting in 3 days
 with a 60-minute reminder. The `{{ }}` button in the builder inserts the
 placeholder.
 

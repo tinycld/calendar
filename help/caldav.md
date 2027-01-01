@@ -95,9 +95,8 @@ Membership and roles are **not** manageable over CalDAV — invite people and ch
 
 - **Auth failed** — use your TinyCld sign-in credentials (username, and your regular password). There is no separate "CalDAV password". With two-step verification on, use an [app password](help://core:security-app-passwords).
 - **Client can't find the account** — enter the server as `{{server-host}}` with no path and let the client auto-discover, or give the full endpoint `https://{{server-host}}/dav/calendar/` in clients that want a URL.
-- **Edits are refused on one calendar** — check your role there: viewers can read but not write. A deployment can also [restrict CalDAV writes with a server-side hook](help://calendar:caldav-hooks).
+- **Edits are refused on one calendar** — check your role there: viewers can read but not write.
 
 ## See also
 
-- [Customizing CalDAV behavior](help://calendar:caldav-hooks) (admin)
 - [Dragging events](help://calendar:dragging-events)
