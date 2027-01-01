@@ -81,11 +81,15 @@ export async function audienceOf(db: ReadDb, eventId: string, only?: string): Pr
 
 /**
  * The people of an event that is gone, from its last values. Its guest rows went with it, and no rule can answer for
- * it. So only the members are left.
+ * it. So only the members are left, those who can read the calendar: the level `none` refuses that.
  */
 export async function audienceOfRemoved(db: ReadDb, event: EventReaders): Promise<string[]> {
     const members = await membersWhoRead(db, event)
-    return (await activeOf(db, members)).map(({ id }) => id)
+    const audience: string[] = []
+    for (const reader of await activeOf(db, members)) {
+        if (await canRead(reader, CALENDARS, event.calendar)) audience.push(reader.id)
+    }
+    return audience
 }
 
 const mayHear = async (db: ReadDb, userId: string) => (await activeOf(db, [userId])).length > 0
