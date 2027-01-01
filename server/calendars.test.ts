@@ -11,6 +11,7 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, afterEach, beforeAll, describe, expect, onTestFinished, test } from 'vitest'
+import { MOST_PRIVATE_EVENTS_IN_A_WRITE, MOST_ROWS_DELETED_AT_ONCE } from '../shared/write-limits'
 import { type ServerWithDatabase, startWithDatabase } from '../tests/server-database'
 import {
     CALENDARS,
@@ -79,7 +80,11 @@ const setAccess = (user: { id: string }, access: string) =>
 const join = (owner: SignedInClient, calendar: { id: string }, user: SignedInClient, role: Role) =>
     insert(owner, MEMBERS, memberOf(calendar, user, role))
 
-/** `count` events by writes of the owner, each write with at most 100. */
+/** The rows of a direct delete: the most that it takes, and one more. */
+const MOST = MOST_ROWS_DELETED_AT_ONCE
+const LARGE = MOST + 1
+
+/** `count` events by writes of the owner, each write with a size that the package promises. */
 async function fill(
     owner: SignedInClient,
     calendar: { id: string },
@@ -87,9 +92,9 @@ async function fill(
     values: Row = {}
 ) {
     const events = Array.from({ length: count }, () => eventIn(calendar, values))
-    for (let at = 0; at < events.length; at += 100) {
+    for (let at = 0; at < events.length; at += MOST_PRIVATE_EVENTS_IN_A_WRITE) {
         const ops: WriteOp[] = events
-            .slice(at, at + 100)
+            .slice(at, at + MOST_PRIVATE_EVENTS_IN_A_WRITE)
             .map(row => ({ op: 'insert', collection: EVENTS, row }))
         await owner.connection.write(ops)
     }
@@ -189,11 +194,11 @@ describe('the personal calendar', () => {
         const calendar = { id: String((await personalOf(member))?.id) }
         await expect(remove(member, CALENDARS, calendar.id)).rejects.toMatchObject(personal)
         await expect(deleteCalendar(member, calendar)).rejects.toMatchObject(personal)
-        await fill(member, calendar, 201)
+        await fill(member, calendar, LARGE)
         await expect(remove(member, CALENDARS, calendar.id)).rejects.toMatchObject(personal)
         await expect(deleteCalendar(member, calendar)).rejects.toMatchObject(personal)
         expect(await calendarRow(calendar)).toMatchObject({ is_deleting: false })
-        expect(eventsOf(calendar)).toBe(201)
+        expect(eventsOf(calendar)).toBe(LARGE)
     })
 
     test('it cannot be given to another person', async () => {
@@ -328,25 +333,25 @@ describe('the owner gives the calendar away', () => {
 })
 
 describe('a direct delete', () => {
-    test('200 rows go, and 201 rows stay', async () => {
+    test('the most rows go, and one more row stays', async () => {
         const owner = await newUser()
         const small = await newCalendar(owner)
-        await fill(owner, small, 200)
+        await fill(owner, small, MOST)
         await remove(owner, CALENDARS, small.id)
         expect(await calendarRow(small)).toBeNull()
         expect(eventsOf(small)).toBe(0)
 
         const large = await newCalendar(owner)
-        await fill(owner, large, 201)
+        await fill(owner, large, LARGE)
         await expect(remove(owner, CALENDARS, large.id)).rejects.toMatchObject(tooLarge)
-        expect(eventsOf(large)).toBe(201)
+        expect(eventsOf(large)).toBe(LARGE)
     })
 
     test('guest rows count with the event rows', async () => {
         const owner = await newUser()
         for (const [count, isRefused] of [
-            [197, false],
-            [198, true],
+            [MOST - 3, false],
+            [MOST - 2, true],
         ] as const) {
             const calendar = await newCalendar(owner)
             const [first, second, third] = await fill(owner, calendar, 3)
@@ -376,18 +381,18 @@ describe('a direct delete', () => {
     test('busy copies count', async () => {
         const owner = await newUser()
         const calendar = await newCalendar(owner)
-        await fill(owner, calendar, 101, { visibility: 'private' })
-        expect(eventsOf(calendar)).toBe(202)
+        await fill(owner, calendar, MOST / 2 + 1, { visibility: 'private' })
+        expect(eventsOf(calendar)).toBe(MOST + 2)
         await expect(remove(owner, CALENDARS, calendar.id)).rejects.toMatchObject(tooLarge)
     })
 })
 
 describe('the function that deletes', () => {
-    test('200 rows go at once', async () => {
+    test('the most rows go at once', async () => {
         const owner = await newUser()
         for (const [count, values] of [
-            [200, {}],
-            [100, { visibility: 'private' }],
+            [MOST, {}],
+            [MOST / 2, { visibility: 'private' }],
         ] as const) {
             const calendar = await newCalendar(owner)
             await fill(owner, calendar, count, values)
@@ -400,10 +405,10 @@ describe('the function that deletes', () => {
         }
     })
 
-    test('201 rows go by a job', async () => {
+    test('one row more goes by a job', async () => {
         const owner = await newUser()
         const calendar = await newCalendar(owner)
-        await fill(owner, calendar, 201)
+        await fill(owner, calendar, LARGE)
         expect(await deleteCalendar(owner, calendar)).toEqual({ state: 'deleting' })
         await settleJobs(server)
         expect(await calendarRow(calendar)).toBeNull()
@@ -415,7 +420,7 @@ describe('the function that deletes', () => {
         const calendar = await newCalendar(owner)
         for (const entries of [1, 2]) {
             if (entries > 1) await newCalendar(owner, { id: calendar.id })
-            await fill(owner, calendar, 201)
+            await fill(owner, calendar, LARGE)
             expect(await deleteCalendar(owner, calendar)).toEqual({ state: 'deleting' })
             await settleJobs(server)
             expect(await calendarRow(calendar)).toBeNull()
@@ -426,7 +431,7 @@ describe('the function that deletes', () => {
     test('a second run of the same job writes no second entry', async () => {
         const owner = await newUser()
         const calendar = await newCalendar(owner)
-        await fill(owner, calendar, 201)
+        await fill(owner, calendar, LARGE)
         // As a server that stops after the work of a run and before it takes the job away: the same job is there one
         // more time
         withDatabase(database => {
@@ -480,6 +485,30 @@ describe('the function that deletes', () => {
         ])
     })
 
+    // One transaction with each of these rows cannot pass the limit of the hook of the guests
+    test('events with 1,200 guest rows go in parts', async () => {
+        const owner = await newUser()
+        const calendar = await newCalendar(owner)
+        const events = await fill(owner, calendar, 12)
+        for (const event of events) {
+            for (const part of [0, 1]) {
+                await owner.connection.write(
+                    Array.from({ length: 50 }, (_, index) => ({
+                        op: 'insert' as const,
+                        collection: GUESTS,
+                        row: guestOf(event, `guest-${part}-${index}@example.test`),
+                    }))
+                )
+            }
+        }
+        expect(countOf('calendar_guests', calendar)).toBe(1200)
+        expect(await deleteCalendar(owner, calendar)).toEqual({ state: 'deleting' })
+        await settleJobs(server)
+        expect(await calendarRow(calendar)).toBeNull()
+        expect(eventsOf(calendar)).toBe(0)
+        expect(countOf('calendar_guests', calendar)).toBe(0)
+    })
+
     test('the calendar says that it is being deleted, and takes no event', async () => {
         const owner = await newUser()
         const member = await newUser()
@@ -488,7 +517,7 @@ describe('the function that deletes', () => {
         const editor = await newUser()
         await join(owner, calendar, member, 'viewer')
         await join(owner, calendar, editor, 'editor')
-        const events = await fill(owner, calendar, 201)
+        const events = await fill(owner, calendar, LARGE)
         const kept = lastById(events)
         stopAt(kept)
         await deleteCalendar(owner, calendar)
@@ -589,7 +618,8 @@ describe('the function that deletes', () => {
     test('the owner deletes a large subscribed calendar', async () => {
         const owner = await newUser()
         const calendar = await newCalendar(owner)
-        await fill(owner, calendar, 201)
+        const [first] = await fill(owner, calendar, LARGE)
+        await insert(owner, GUESTS, guestOf(first ?? expect.fail(), 'ann@example.test'))
         await server.records.update(CALENDARS, calendar.id, { is_subscribed: true })
         expect(await deleteCalendar(owner, calendar)).toEqual({ state: 'deleting' })
         await settleJobs(server)
@@ -598,7 +628,7 @@ describe('the function that deletes', () => {
 
     test('each other person is refused, for a small and a large calendar', async () => {
         const owner = await newUser()
-        for (const count of [1, 201]) {
+        for (const count of [1, LARGE]) {
             const calendar = await newCalendar(owner)
             await fill(owner, calendar, count)
             for (const role of ['manager', 'editor', 'viewer'] as const) {

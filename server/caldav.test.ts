@@ -12,6 +12,7 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { MOST_ROWS_DELETED_AT_ONCE } from '../shared/write-limits'
 import {
     CALENDARS,
     calendarOf,
@@ -788,7 +789,8 @@ describe('the writes of a phone', () => {
 
     test('a DELETE of a large or a personal calendar is refused, and all stays', async () => {
         const { owner, calendar, path } = await team()
-        const ops: WriteOp[] = Array.from({ length: 201 }, () => ({
+        const large = MOST_ROWS_DELETED_AT_ONCE + 1
+        const ops: WriteOp[] = Array.from({ length: large }, () => ({
             op: 'insert',
             collection: EVENTS,
             row: eventIn(calendar),
@@ -796,10 +798,10 @@ describe('the writes of a phone', () => {
         for (let first = 0; first < ops.length; first += 100) {
             await owner.connection.write(ops.slice(first, first + 100))
         }
-        const large = await dav(owner, 'DELETE', path)
-        expect(large.status, large.text).toBe(403)
+        const refusal = await dav(owner, 'DELETE', path)
+        expect(refusal.status, refusal.text).toBe(403)
         expect(await server.records.get(CALENDARS, calendar.id)).not.toBeNull()
-        expect(await eventsOf(owner, calendar)).toHaveLength(201)
+        expect(await eventsOf(owner, calendar)).toHaveLength(large)
 
         const personal = await personalOf(owner)
         const { id } = await fromPhone(owner, personal)

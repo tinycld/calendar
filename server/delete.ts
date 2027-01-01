@@ -4,6 +4,7 @@ import { and, eq } from '@ferrobase/client/filter'
 import { auditEvent } from '@tinycld/core/server/audit'
 import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
 import { z } from 'zod'
+import { MOST_ROWS_DELETED_AT_ONCE } from '../shared/write-limits.ts'
 import { fields } from './ferrobase-fields.ts'
 
 const CALENDARS = 'calendar/calendars'
@@ -11,8 +12,13 @@ const EVENTS = 'calendar/events'
 const event = fields['calendar/events']
 export const DELETE_JOB = 'calendar.delete'
 const ATTEMPTS = 5
-/** The most events of one transaction. A busy copy goes with its event, so it is at most two times this number of rows. */
-const PART = 50
+/**
+ * The most events of one transaction. A busy copy goes with its event, so the events and copies of a part are within the
+ * bound of a direct delete. The guests of these events go with them and do not count: a write of a job has no entry in the
+ * audit log, so a guest costs the hooks almost nothing here. 10,000 guest rows in one part passed with each limit at a
+ * quarter.
+ */
+const PART = MOST_ROWS_DELETED_AT_ONCE / 2
 /** Half of the 10 s that one run has. */
 const RUN_BUDGET_MS = 5_000
 
