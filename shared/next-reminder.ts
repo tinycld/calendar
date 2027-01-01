@@ -102,7 +102,8 @@ export function remindersBetween(
         return expand(event, range, clock, event.calendarZone)
             .filter(({ start }) => start - lead > from && start - lead <= to)
             .map(({ start }) => ({
-                identifier: `calendar-reminder-${event.id}-${start}`,
+                // With the minutes: a browser shows nothing new for an identifier that is still on the screen
+                identifier: `calendar-reminder-${event.id}-${start}-${lead / MINUTE}`,
                 title: titleOf(event.title),
                 body: reminderBody(lead / MINUTE),
                 path: eventPath(event.id, start),

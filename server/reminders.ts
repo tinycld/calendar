@@ -119,7 +119,8 @@ async function send(db: AdminDb, { id, at, event, occurrence }: Due, now: number
                         path: eventPath(event, occurrence),
                         record: { collection: EVENTS, id: event },
                     },
-                    { key: `reminder:${event}:${occurrence}` }
+                    // With the minutes: a person can choose a shorter time after the first reminder came
+                    { key: `reminder:${event}:${occurrence}:${minutes}` }
                 )
             }
             // After this instance, and not one that is too late to send

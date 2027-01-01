@@ -453,6 +453,19 @@ describe('a due reminder', () => {
         expect(reached(event)).toEqual(idsOf(owner, viewer))
     })
 
+    test('a shorter time that is chosen after the reminder came gives a second one', async () => {
+        const { owner, calendar } = await team(clients)
+        const event = await insert(owner, EVENTS, soon(calendar))
+        await makeDue(event)
+        await runJob()
+        await update(owner, EVENTS, event.id, { reminder_minutes: 5 })
+        await settleJobs(server)
+        await makeDue(event)
+        await runJob()
+        const bodies = (await remindersTo(owner, event)).map(row => row.body).sort()
+        expect(bodies).toEqual(['Starts in 10 minutes', 'Starts in 5 minutes'])
+    })
+
     test('a reminder that is 11 minutes late is not sent', async () => {
         const { owner, calendar } = await team(clients)
         const event = await insert(owner, EVENTS, soon(calendar))

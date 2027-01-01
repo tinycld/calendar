@@ -32,8 +32,8 @@ function useRowsOfCalendars(ids: string[], range: DateRange) {
         query: q => {
             const [head, second, ...rest] = groupsOf(ids)
             if (!head) return null
-            // With no order and no limit: a live list with an order stops at 950 rows (G194). The server refuses a
-            // subscription of more than 10,000 rows, and the grid says so
+            // With no order and no limit: the grid needs each event of its days, not a page of them. The server refuses
+            // a subscription of more than 10,000 rows, and the grid says so
             return q
                 .from({ event: events })
                 .where(({ event }) =>
