@@ -3,6 +3,7 @@ import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-bre
 import { openPage } from '@tinycld/core/client/lib/open-page'
 import { useRecord } from '@tinycld/core/client/lib/use-record'
 import { useUrl } from '@tinycld/core/client/lib/use-url'
+import { startOfDay } from '@tinycld/core/shared/lib/dates'
 import type { Href } from 'one'
 import { useMemo } from 'react'
 import type { GestureResponderEvent } from 'react-native'
@@ -35,8 +36,14 @@ export function useCalendarView() {
     const viewMode = viewModeOf(view)
     // A link names the instant only: the event says if that is a day of each zone
     const events = usePackage('calendar').collection(schema.events)
-    const { record } = useRecord(events, linked && !date ? parseEventId(linked).baseId : '')
-    const focusTime = focusDateOf(date, at, record?.all_day).getTime()
+    const { record, isLoading } = useRecord(
+        events,
+        linked && !date ? parseEventId(linked).baseId : ''
+    )
+    const day = focusDateOf(date, at, linked ? record?.all_day : false, isLoading)
+    // No day of the link before it is sure: the views wait, and do not move to another day later
+    const isDayPending = day === null
+    const focusTime = (day ?? startOfDay(new Date())).getTime()
     const focusDate = useMemo(() => new Date(focusTime), [focusTime])
     const range = useMemo(
         () => rangeOf(viewMode, focusDate, isPhone),
@@ -48,6 +55,7 @@ export function useCalendarView() {
         focusDate,
         range,
         isPhone,
+        isDayPending,
         setViewMode: (next: ViewMode) => openView(next, focusDate),
         goToday: () => openView(viewMode, new Date()),
         goNext: () => openView(viewMode, stepOf(viewMode, focusDate, isPhone, 1)),

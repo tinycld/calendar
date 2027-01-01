@@ -1,4 +1,3 @@
-import { ColorPickerGrid } from '@tinycld/core/client/ui/color-picker/ColorPickerGrid'
 import {
     type Control,
     FieldNote,
@@ -9,8 +8,7 @@ import {
 import { useId } from 'react'
 import { Text, View } from 'react-native'
 import type { DetailsValues } from '../../lib/details-schema'
-import { normalizeCalendarColor } from '../../shared/colors'
-import { SWATCHES } from '../swatches'
+import { CalendarColors } from '../CalendarColors'
 
 interface DetailsFormProps {
     control: Control<DetailsValues>
@@ -45,11 +43,7 @@ function ColorField({ control, label }: { control: Control<DetailsValues>; label
     return (
         <View role="group" aria-label={label} aria-describedby={noteId}>
             <Text className="text-sm font-semibold text-foreground">{label}</Text>
-            <ColorPickerGrid
-                selected={normalizeCalendarColor(field.value)}
-                onSelect={field.onChange}
-                palette={SWATCHES}
-            />
+            <CalendarColors color={field.value} onSelect={field.onChange} />
             <FieldNote control={control} name="color" id={noteId} />
         </View>
     )

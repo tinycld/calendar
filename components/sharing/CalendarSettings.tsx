@@ -10,7 +10,6 @@ import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { useLeaveGuard } from '@tinycld/core/client/lib/use-leave-guard'
 import { Button } from '@tinycld/core/client/ui/button'
 import { ConfirmDialog } from '@tinycld/core/client/ui/ConfirmDialog'
-import { ColorPickerGrid } from '@tinycld/core/client/ui/color-picker/ColorPickerGrid'
 import { ShortcutButton } from '@tinycld/core/client/ui/shortcut-button'
 import { ArrowLeft } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
@@ -20,8 +19,7 @@ import type { CalendarRow } from '../../hooks/use-calendars'
 import { useColorChange } from '../../hooks/use-color-change'
 import { useDetailsForm } from '../../hooks/use-details-form'
 import { type SettingsRights, settingsRights } from '../../lib/settings-rights'
-import { normalizeCalendarColor } from '../../shared/colors'
-import { SWATCHES } from '../swatches'
+import { CalendarColors } from '../CalendarColors'
 import { DeleteCalendarDialog } from './DeleteCalendarDialog'
 import { DetailsForm } from './DetailsForm'
 import { PeopleSection } from './PeopleSection'
@@ -78,23 +76,33 @@ export function CalendarSettings({ calendar, access, actions, onBack }: Calendar
                     />
                     <Endings
                         calendar={calendar}
+                        isDirty={details.isDirty}
                         rights={rights}
                         actions={actions}
                         scopeOwner={scopeOwner}
                     />
                 </View>
             </KeyboardScrollView>
-            <ConfirmDialog
+            <DiscardChanges
                 isOpen={leave.isConfirming}
                 onClose={leave.cancel}
                 onConfirm={leave.discard}
-                title="Leave without saving?"
-                message="Your changes are lost."
-                confirmLabel="Leave"
-                requiresServer={false}
-                isDestructive
             />
         </View>
+    )
+}
+
+/** The one question before the typed changes go, at each way out. */
+function DiscardChanges(props: { isOpen: boolean; onClose: () => void; onConfirm: () => void }) {
+    return (
+        <ConfirmDialog
+            {...props}
+            title="Leave without saving?"
+            message="Your changes are lost."
+            confirmLabel="Leave"
+            requiresServer={false}
+            isDestructive
+        />
     )
 }
 
@@ -140,6 +148,7 @@ function Header({ name, onBack, details, isEditor, canSave, scopeOwner }: Header
                     {name}
                 </PageHeading>
             </View>
+            <SavedMark isVisible={details.isSaved} />
             <SaveButton
                 isVisible={isEditor}
                 isDisabled={!canSave || !details.isDirty || details.isSaving}
@@ -147,6 +156,16 @@ function Header({ name, onBack, details, isEditor, canSave, scopeOwner }: Header
                 scopeOwner={scopeOwner}
             />
         </View>
+    )
+}
+
+/** The page stays after a save, so it says that the save ended. */
+function SavedMark({ isVisible }: { isVisible: boolean }) {
+    if (!isVisible) return null
+    return (
+        <Text role="status" className="text-xs text-muted-foreground">
+            Saved
+        </Text>
     )
 }
 
@@ -213,10 +232,9 @@ function OwnColor({ isVisible, calendar }: { isVisible: boolean; calendar: Calen
     return (
         <View role="group" aria-label="Your color">
             <Text className="text-sm font-semibold text-foreground">Your color</Text>
-            <ColorPickerGrid
-                selected={normalizeCalendarColor(calendar.color)}
+            <CalendarColors
+                color={calendar.color}
                 onSelect={color => changeColor(calendar, color)}
-                palette={SWATCHES}
             />
         </View>
     )
@@ -224,14 +242,16 @@ function OwnColor({ isVisible, calendar }: { isVisible: boolean; calendar: Calen
 
 interface EndingsProps {
     calendar: CalendarRow
+    /** True while the form has changes, which a leave of the calendar would lose */
+    isDirty: boolean
     rights: SettingsRights
     actions: CalendarActions
     scopeOwner: ScopeOwner
 }
 
 /** The two ways to be done with a calendar: a member leaves it, the owner deletes it. */
-function Endings({ calendar, rights, actions, scopeOwner }: EndingsProps) {
-    const [asked, setAsked] = useState<'leave' | 'delete' | null>(null)
+function Endings({ calendar, isDirty, rights, actions, scopeOwner }: EndingsProps) {
+    const [asked, setAsked] = useState<'discard' | 'leave' | 'delete' | null>(null)
     const close = () => setAsked(null)
     const { membershipId } = calendar
 
@@ -242,7 +262,7 @@ function Endings({ calendar, rights, actions, scopeOwner }: EndingsProps) {
                 label="Leave this calendar"
                 keys="l"
                 scopeOwner={scopeOwner}
-                onPress={() => setAsked('leave')}
+                onPress={() => setAsked(isDirty ? 'discard' : 'leave')}
             />
             <EndButton
                 isVisible={rights.canDelete}
@@ -250,6 +270,11 @@ function Endings({ calendar, rights, actions, scopeOwner }: EndingsProps) {
                 keys="Delete"
                 scopeOwner={scopeOwner}
                 onPress={() => setAsked('delete')}
+            />
+            <DiscardChanges
+                isOpen={asked === 'discard' && rights.canLeave}
+                onClose={close}
+                onConfirm={() => setAsked('leave')}
             />
             <ConfirmDialog
                 isOpen={asked === 'leave' && rights.canLeave}

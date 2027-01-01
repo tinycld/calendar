@@ -1,10 +1,8 @@
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { Button } from '@tinycld/core/client/ui/button'
-import { ColorPickerGrid } from '@tinycld/core/client/ui/color-picker/ColorPickerGrid'
 import { Menu } from '@tinycld/core/client/ui/menu'
 import { MoreVertical } from 'lucide-react-native'
-import { normalizeCalendarColor } from '../shared/colors'
-import { SWATCHES } from './swatches'
+import { CalendarColors } from './CalendarColors'
 
 interface CalendarMenuProps {
     name: string
@@ -55,11 +53,7 @@ function ColorItems({
         <>
             <Menu.Separator />
             <Menu.Custom className="px-3 py-2">
-                <ColorPickerGrid
-                    selected={normalizeCalendarColor(color)}
-                    onSelect={onColorChange}
-                    palette={SWATCHES}
-                />
+                <CalendarColors color={color} onSelect={onColorChange} />
             </Menu.Custom>
         </>
     )

@@ -3,12 +3,20 @@ export const ROLES = ['manager', 'editor', 'viewer'] as const
 
 export type Role = (typeof ROLES)[number]
 
-export const ROLE_OPTIONS: { value: Role; label: string; description: string }[] = [
-    // Each description is short enough for one line of the menu, which cuts a longer one
-    { value: 'manager', label: 'Manager', description: 'Can change the calendar and members' },
-    { value: 'editor', label: 'Editor', description: 'Can add, change and delete events' },
-    { value: 'viewer', label: 'Viewer', description: 'Can see all events but the private ones' },
-]
+const LABELS: Record<Role, string> = { manager: 'Manager', editor: 'Editor', viewer: 'Viewer' }
 
-export const roleLabel = (role: Role) =>
-    ROLE_OPTIONS.find(option => option.value === role)?.label ?? role
+// Each description is short enough for one line of the menu, which cuts a longer one
+const DESCRIPTIONS: Record<Role, string> = {
+    manager: 'Can change the calendar and members',
+    editor: 'Can add, change and delete events',
+    viewer: 'Can see all events but the private ones',
+}
+
+export const roleLabel = (role: Role) => LABELS[role]
+
+/** The roles to choose from. No user writes the events of a subscribed calendar, which its feed fills. */
+export function roleOptions(isSubscribed: boolean) {
+    const editor = isSubscribed ? 'Can see all events, also private ones' : DESCRIPTIONS.editor
+    const descriptions = { ...DESCRIPTIONS, editor }
+    return ROLES.map(value => ({ value, label: LABELS[value], description: descriptions[value] }))
+}

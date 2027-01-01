@@ -1,8 +1,9 @@
 // The personal calendar of a user, and the delete of a calendar
 import { hooks, reject, type Tx } from 'ferrobase:server'
 import { and, eq } from '@ferrobase/client/filter'
+// By the npm name: with a relative import, the build takes the file as server code, and the app cannot import it
+import { MOST_ROWS_DELETED_AT_ONCE } from '@tinycld/calendar/shared/write-limits'
 import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
-import { MOST_ROWS_DELETED_AT_ONCE } from '../shared/write-limits.ts'
 import { fields } from './ferrobase-fields.ts'
 
 const CALENDARS = 'calendar/calendars'

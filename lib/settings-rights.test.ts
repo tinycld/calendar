@@ -41,4 +41,11 @@ describe('what a user can do in the settings of a calendar', () => {
         const gone = { ...calendar, is_deleting: true }
         expect(settingsRights(gone, { userId: 'ann', access: 'full' })).toEqual(NOTHING)
     })
+
+    // A large delete takes a time, and a member need not wait for its end
+    test('a member can leave a calendar that is being deleted', () => {
+        const gone = { ...calendar, is_deleting: true }
+        const rights = settingsRights(gone, { userId: 'bo', access: 'full', role: 'manager' })
+        expect(rights).toEqual({ ...NOTHING, canLeave: true })
+    })
 })

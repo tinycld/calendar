@@ -116,6 +116,7 @@ function AnswerChoice({ guest }: { guest: { id: string; answer: string } }) {
                 draft.answer = answer
             })
         },
+        onError: showWriteError('change', 1),
     })
     const { mutate } = respond
     const shortcuts = useMemo<Shortcut[]>(

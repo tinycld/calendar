@@ -38,7 +38,7 @@ function Shown({
     openItem: ReturnType<typeof useOpenItem>
 }) {
     const { items, isLoading } = grid
-    if (isLoading && items.length === 0) return <LoadingState />
+    if (view.isDayPending || (isLoading && items.length === 0)) return <LoadingState />
     if (view.viewMode === 'month') {
         return (
             <MonthView

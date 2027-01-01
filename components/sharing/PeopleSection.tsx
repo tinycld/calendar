@@ -12,7 +12,7 @@ import { AddMemberDialog } from './AddMemberDialog'
 import { type MemberActions, MemberRow } from './MemberRow'
 
 interface PeopleSectionProps {
-    calendar: { id: string; name: string; owner: string }
+    calendar: { id: string; name: string; owner: string; is_subscribed: boolean }
     userId: string
     rights: SettingsRights
     actions: CalendarActions
@@ -43,6 +43,7 @@ export function PeopleSection(props: PeopleSectionProps) {
             isSelf={person.id === userId}
             canEdit={rights.canEdit}
             canGive={rights.canGive}
+            isSubscribed={calendar.is_subscribed}
             actions={rowActions}
         />
     ))
@@ -61,7 +62,7 @@ export function PeopleSection(props: PeopleSectionProps) {
             />
             <Adding
                 isVisible={isAdding && rights.canEdit}
-                calendar={calendar.id}
+                calendar={calendar}
                 people={people.list}
                 onClose={() => setIsAdding(false)}
             />
@@ -126,7 +127,7 @@ function Adding({
     onClose,
 }: {
     isVisible: boolean
-    calendar: string
+    calendar: PeopleSectionProps['calendar']
     people: CalendarPerson[]
     onClose: () => void
 }) {

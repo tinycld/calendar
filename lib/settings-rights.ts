@@ -25,7 +25,8 @@ export function settingsRights(
         canEdit: canAct && (isOwner || role === 'manager'),
         canGive: ownsAnother,
         canDelete: ownsAnother,
-        canLeave: canAct && isMember,
+        // Also while it is being deleted: a member need not wait for the end of that
+        canLeave: access === 'full' && isMember,
         // The colour of the owner is the one of the calendar
         hasOwnColor: canAct && isMember,
     }

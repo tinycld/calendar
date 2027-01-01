@@ -4,6 +4,7 @@ import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { useState } from 'react'
 import type { Rpc } from '../ferrobase-rpc'
 import type { Role } from '../lib/roles'
+import { showFailure } from '../lib/show-write-error'
 import schema from '../schema'
 
 /**
@@ -23,20 +24,24 @@ export function useCalendarActions(calendar: string) {
                 draft.role = role
             })
         },
+        onError: showFailure('change role'),
     })
     const removeMember = useMutation({
         mutationFn: function* (membership: string) {
             yield members.delete(membership)
         },
+        onError: showFailure('remove member'),
     })
     const leave = useMutation({
         mutationFn: function* (membership: string) {
             yield members.delete(membership)
         },
         onSuccess: onRemoved,
+        onError: showFailure('leave calendar'),
     })
     const give = useMutation({
         mutationFn: (user: string) => connection.call('calendar.giveCalendar', { calendar, user }),
+        onError: showFailure('give calendar'),
     })
     const remove = useMutation({
         mutationFn: () => connection.call('calendar.deleteCalendar', { calendar }),
@@ -44,6 +49,7 @@ export function useCalendarActions(calendar: string) {
         onSuccess: ({ state }) => {
             if (state === 'deleted') onRemoved()
         },
+        onError: showFailure('delete calendar'),
     })
 
     return {

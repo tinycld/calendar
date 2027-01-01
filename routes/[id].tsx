@@ -5,7 +5,7 @@ import { packageHref } from '@tinycld/core/client/lib/org-routes'
 import { useNavigateBack } from '@tinycld/core/client/lib/use-navigate-back'
 import { useController } from '@tinycld/core/client/ui/form'
 import { useParams } from 'one'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { EventForm } from '../components/EventForm'
 import { FormPage } from '../components/FormPage'
@@ -62,8 +62,13 @@ function NewPage({ rights, goBack }: Omit<ContentProps, 'id'>) {
         title: draft?.title ?? '',
         onSaved: NOTHING,
     })
-    const { control, formState } = event.form
+    const { control, formState, getValues, resetField } = event.form
     const added = useController({ control, name: 'added' }).field
+    // The personal calendar can come after the form: its default is set then, with no change of what the user typed
+    const firstId = first?.id
+    useEffect(() => {
+        if (firstId && !getValues('calendar')) resetField('calendar', { defaultValue: firstId })
+    }, [firstId, getValues, resetField])
     const guests = useGuestEntry({
         stored: [],
         added: added.value,

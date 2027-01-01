@@ -5,7 +5,7 @@ import { Menu } from '@tinycld/core/client/ui/menu'
 import { MoreVertical } from 'lucide-react-native'
 import { Text, View } from 'react-native'
 import type { CalendarPerson } from '../../hooks/use-calendar-people'
-import { ROLE_OPTIONS, type Role, roleLabel } from '../../lib/roles'
+import { type Role, roleLabel, roleOptions } from '../../lib/roles'
 
 export interface MemberActions {
     changeRole: (person: CalendarPerson, role: Role) => void
@@ -18,10 +18,12 @@ interface MemberRowProps {
     isSelf: boolean
     canEdit: boolean
     canGive: boolean
+    isSubscribed: boolean
     actions: MemberActions
 }
 
-export function MemberRow({ person, isSelf, canEdit, canGive, actions }: MemberRowProps) {
+export function MemberRow(props: MemberRowProps) {
+    const { person, isSelf, canEdit, canGive, isSubscribed, actions } = props
     const role = person.role ? roleLabel(person.role) : 'Owner'
     const roleText = person.isGuest ? `${role} · Guest` : role
     // The owner has no row to change, and nobody changes the own one: "Leave this calendar" is for that
@@ -37,7 +39,14 @@ export function MemberRow({ person, isSelf, canEdit, canGive, actions }: MemberR
                 <Email email={person.email} />
             </View>
             <Text className="text-xs font-medium text-foreground">{roleText}</Text>
-            <AccessMenu isVisible={hasMenu} person={person} canGive={canGive} actions={actions} />
+            <AccessMenu
+                isVisible={hasMenu}
+                person={person}
+                // A guest cannot own a calendar, so the server refuses it each time
+                canGive={canGive && !person.isGuest}
+                isSubscribed={isSubscribed}
+                actions={actions}
+            />
         </View>
     )
 }
@@ -51,15 +60,15 @@ function Email({ email }: { email: string }) {
     )
 }
 
-type AccessMenuProps = Pick<MemberRowProps, 'person' | 'canGive' | 'actions'> & {
+type AccessMenuProps = Pick<MemberRowProps, 'person' | 'canGive' | 'isSubscribed' | 'actions'> & {
     isVisible: boolean
 }
 
-function AccessMenu({ isVisible, person, canGive, actions }: AccessMenuProps) {
+function AccessMenu({ isVisible, person, canGive, isSubscribed, actions }: AccessMenuProps) {
     const muted = useThemeColor('muted-foreground')
     // Keeps the place, so the roles of all rows are in one column
     if (!isVisible) return <View className="w-9" />
-    const roles = ROLE_OPTIONS.map(option => (
+    const roles = roleOptions(isSubscribed).map(option => (
         <Menu.Item
             key={option.value}
             label={option.label}

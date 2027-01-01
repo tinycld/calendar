@@ -13,17 +13,17 @@ import {
 import { Text, View } from 'react-native'
 import { useAddMember } from '../../hooks/use-add-member'
 import type { AddMemberValues } from '../../lib/add-member-schema'
-import { ROLE_OPTIONS } from '../../lib/roles'
+import { roleOptions } from '../../lib/roles'
 
 interface AddMemberDialogProps {
-    calendar: string
+    calendar: { id: string; is_subscribed: boolean }
     taken: ReadonlySet<string>
     onClose: () => void
 }
 
 /** Mounted while it is open, so each open starts with an empty form. */
 export function AddMemberDialog({ calendar, taken, onClose }: AddMemberDialogProps) {
-    const form = useAddMember({ calendar, taken, onAdded: onClose })
+    const form = useAddMember({ calendar: calendar.id, taken, onAdded: onClose })
     const close = () => {
         if (!form.isAdding) onClose()
     }
@@ -40,11 +40,12 @@ export function AddMemberDialog({ calendar, taken, onClose }: AddMemberDialogPro
                     autoFocus
                 />
                 <Candidates form={form} />
+                <GuestNote isVisible={form.hidesGuests} />
                 <RadioInput
                     control={form.control}
                     name="role"
                     label="Role"
-                    options={ROLE_OPTIONS}
+                    options={roleOptions(calendar.is_subscribed)}
                 />
             </Dialog.Body>
             <Dialog.Footer>
@@ -57,6 +58,15 @@ export function AddMemberDialog({ calendar, taken, onClose }: AddMemberDialogPro
                 />
             </Dialog.Footer>
         </Dialog>
+    )
+}
+
+function GuestNote({ isVisible }: { isVisible: boolean }) {
+    if (!isVisible) return null
+    return (
+        <Text className="pb-3 text-xs text-muted-foreground">
+            Guests are not in this list: only an admin of the organization can see their access.
+        </Text>
     )
 }
 

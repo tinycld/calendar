@@ -48,12 +48,17 @@ export function useEventDrag(target: DragTarget) {
     const hasDragged = useRef(false)
     // A refusal takes the change back, and shows the message of the server
     const save = useMutation({
-        mutationFn: function* (times: { start?: number; ends?: number }) {
+        mutationFn: function* ({
+            times,
+        }: {
+            mode: Mode
+            times: { start?: number; ends?: number }
+        }) {
             yield events.update(target.eventId, draft => {
                 Object.assign(draft, times)
             })
         },
-        onError: showWriteError('change', null),
+        onError: (error, { mode }) => showWriteError(mode, null)(error),
     })
 
     const { start, end, hourHeight, columnIndex, columnCount, columnWidth } = target
@@ -107,7 +112,7 @@ export function useEventDrag(target: DragTarget) {
             ...(next.start.getTime() !== start.getTime() && { start: next.start.getTime() }),
             ...(next.end.getTime() !== end.getTime() && { ends: next.end.getTime() }),
         }
-        if (Object.keys(times).length > 0) save.mutate(times)
+        if (Object.keys(times).length > 0) save.mutate({ mode, times })
     }
 
     const gestureOf = (mode: Mode) => ({

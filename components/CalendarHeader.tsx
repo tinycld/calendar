@@ -21,7 +21,7 @@ export function CalendarHeader() {
     const view = useCalendarView()
     const color = useThemeColor('foreground')
     const setDrawerOpen = useWorkspaceStore(s => s.setDrawerOpen)
-    const label = dateLabelOf(view.focusDate, view.viewMode)
+    const label = view.isDayPending ? '' : dateLabelOf(view.focusDate, view.viewMode)
 
     const today = (
         <Button onPress={view.goToday} variant="outline" size="sm">

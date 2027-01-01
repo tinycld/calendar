@@ -4,11 +4,13 @@ import { useLiveQuery } from '@tanstack/react-db'
 import { handleMutationErrorsWithForm } from '@tinycld/core/client/lib/errors'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { saveNewRecord, useNewRecordId } from '@tinycld/core/client/lib/new-record'
+import { useCurrentRole } from '@tinycld/core/client/lib/use-current-role'
 import { usePersons } from '@tinycld/core/client/lib/use-persons'
 import { useForm, useWatch, zodResolver } from '@tinycld/core/client/ui/form'
 import coreSchema from '@tinycld/core/schema'
 import { type AddMemberValues, addMemberDefaults, addMemberSchema } from '../lib/add-member-schema'
 import { memberCandidates } from '../lib/member-candidates'
+import { timeoutError } from '../lib/write-timeout'
 import schema from '../schema'
 
 const SHOWN = 20
@@ -30,10 +32,11 @@ export function useAddMember({ calendar, taken, onAdded }: AddMember) {
         queryKey: ['calendar-guest-access'],
         query: q => q.from({ row: accessRows }).where(({ row }) => eq(row.pkg, 'calendar')),
     })
-    const { control, handleSubmit, setError, getValues } = useForm<AddMemberValues>({
+    const { control, handleSubmit, setError, setValue, getValues } = useForm<AddMemberValues>({
         resolver: zodResolver(addMemberSchema),
         defaultValues: addMemberDefaults,
     })
+    const { isAdmin, isReady: isRoleReady } = useCurrentRole()
     const query = useWatch({ control, name: 'query' })
     const record = useNewRecordId()
     const add = useMutation({
@@ -47,11 +50,12 @@ export function useAddMember({ calendar, taken, onAdded }: AddMember) {
                     }),
             }),
         onSuccess: onAdded,
-        onError: handleMutationErrorsWithForm({
-            setError,
-            getValues,
-            collection: 'calendar/members',
-        }),
+        onError: error =>
+            handleMutationErrorsWithForm({
+                setError,
+                getValues,
+                collection: 'calendar/members',
+            })(timeoutError(error)),
     })
 
     const found = memberCandidates(persons, {
@@ -59,18 +63,27 @@ export function useAddMember({ calendar, taken, onAdded }: AddMember) {
         guestAccess: new Map(rows?.map(row => [row.user, row.access])),
         query,
     })
-    const submit = handleSubmit(({ user, role }) => {
+    const shown = found.slice(0, SHOWN)
+    const save = handleSubmit(({ user, role }) => {
         if (!add.isPending) add.mutate({ user, role })
     })
+    // Only a person on the screen gets access: a search or the end of the list can hide the chosen one
+    const submit = () => {
+        const chosen = getValues('user')
+        if (chosen && !shown.some(person => person.id === chosen)) setValue('user', '')
+        void save()
+    }
 
     return {
         control,
-        candidates: found.slice(0, SHOWN),
+        candidates: shown,
+        // The user sees no access of others but as an admin, so a guest is left out without one
+        hidesGuests: isRoleReady && !isAdmin && persons.some(p => p.isGuest && !taken.has(p.id)),
         hasMore: found.length > SHOWN,
         isReady,
         isError,
         retry,
         isAdding: add.isPending,
-        submit: () => void submit(),
+        submit,
     }
 }

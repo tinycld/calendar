@@ -3,6 +3,7 @@ import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { useRecord } from '@tinycld/core/client/lib/use-record'
 import { useLiveForm } from '@tinycld/core/client/ui/forms'
 import { type DetailsValues, detailsSchema } from '../lib/details-schema'
+import { timeoutError } from '../lib/write-timeout'
 import schema from '../schema'
 
 /** The name, the description and the colour of a calendar, over the live row. */
@@ -27,7 +28,7 @@ export function useDetailsForm(id: string) {
                 Object.assign(draft, changes)
             }),
         onSuccess: (_saved, changes) => live.markSaved(changes),
-        onError: live.onError,
+        onError: (error, changes) => live.onError(timeoutError(error), changes),
     })
     const isSaving = save.isPending || live.isReading
     const onSave = async () => {
@@ -42,6 +43,8 @@ export function useDetailsForm(id: string) {
         description: record?.description ?? '',
         isDirty: live.isDirty,
         isSaving,
+        // Until the next change
+        isSaved: save.isSuccess && !live.isDirty,
         save: () => void onSave(),
     }
 }

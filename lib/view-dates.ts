@@ -37,21 +37,37 @@ const DAY = 86_400_000
 
 /**
  * The day that the views show: of `date`, else of the instant `at` of a link, else today. An all-day event is at
- * midnight UTC of its day, so its day is the UTC date of `at` and not the day of the device. `isAllDay` is undefined
- * while the event loads: then an instant at midnight UTC counts as all-day, which every all-day `at` is.
+ * midnight UTC of its day, so its day is the UTC date of `at` and not the day of the device.
+ *
+ * `isAllDay` is undefined while the event of the link is not there. Then only an instant at midnight UTC has two days
+ * that it can be: null while the event loads (`isLoading`), and today when it does not come.
  */
 export function focusDateOf(
     date: string | undefined,
     at: string | undefined,
-    isAllDay?: boolean
-): Date {
+    isAllDay: boolean
+): Date
+export function focusDateOf(
+    date: string | undefined,
+    at: string | undefined,
+    isAllDay: boolean | undefined,
+    isLoading: boolean
+): Date | null
+export function focusDateOf(
+    date: string | undefined,
+    at: string | undefined,
+    isAllDay: boolean | undefined,
+    isLoading = false
+): Date | null {
     const named = date ? fromDateString(date) : null
     if (named) return named
     const instant = new Date(Number(at || Number.NaN))
     if (Number.isNaN(instant.getTime())) return startOfDay(new Date())
-    const isDay = isAllDay ?? instant.getTime() % DAY === 0
-    const utcDay = isDay ? fromDateString(instant.toISOString().slice(0, 10)) : null
-    return utcDay ?? startOfDay(instant)
+    if (isAllDay) return fromDateString(instant.toISOString().slice(0, 10)) ?? startOfDay(instant)
+    // An all-day `at` is always at midnight UTC, so each other instant is a time of the device
+    const isEitherDay = isAllDay === undefined && instant.getTime() % DAY === 0
+    if (!isEitherDay) return startOfDay(instant)
+    return isLoading ? null : startOfDay(new Date())
 }
 
 /** The last instant that an event covers: one that ends at midnight does not reach the next day. */

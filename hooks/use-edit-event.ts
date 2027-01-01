@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { columnsOf, valuesOf } from '../lib/event-form-seed'
 import { type EventFormValues, eventSchema, type GuestDraft } from '../lib/event-schema'
 import { notStored } from '../lib/guests'
-import { writeTimeoutError } from '../lib/write-timeout'
+import { guestsOfChange, writeTimeoutError } from '../lib/write-timeout'
 import schema from '../schema'
 import { useEventGuests } from './use-event-guests'
 
@@ -74,14 +74,18 @@ export function useEditEvent(id: string, onSaved: () => void) {
             onSaved()
             return
         }
-        const after = stored.length - removed.length + notStored(added, stored).length
         save.mutate({
             changes,
             values: { ...live.form.getValues(), ...changes },
             added,
             removed,
-            // The rows that the write can go over, for the text of a write that does not end in time
-            guestCount: Math.max(stored.length, after),
+            // The rows that the write goes over, for the text of a write that does not end in time
+            guestCount: guestsOfChange({
+                stored: stored.length,
+                added: notStored(added, stored).length,
+                removed: removed.length,
+                touchesAll: 'visibility' in changes || 'calendar' in changes,
+            }),
         })
     }
 
