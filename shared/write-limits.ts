@@ -1,9 +1,16 @@
 /**
- * The most private events that one write can hold. A test, a seed and an import write in parts of this size.
+ * The most events that one write can hold, each with a reminder and none private. A test, a seed and an import write in
+ * parts of this size, or of `MOST_PRIVATE_EVENTS_IN_A_WRITE` when an event can be private.
  *
  * All `beforeCommit` hooks of a collection share 100 ms of CPU, and the limit does not grow with the rows of a write
- * (G199). A private event costs about four times a public one: its busy copy is a second row. This number passed with a
- * limit of 25 ms, so it has a margin of 4 for a slow server. Measure it again before you make it larger.
+ * (G199). With a limit of 25 ms, a margin of 4 for a slow server, 125 passed each time on an M4 Pro, and 150 did not.
+ * This is that number rounded down. Measure it again before you make it larger.
+ */
+export const MOST_EVENTS_IN_A_WRITE = 100
+
+/**
+ * The same for private events with a reminder. Each one also has a busy copy, which is a second row. With a limit of
+ * 25 ms, 60 passed each time and 75 did not.
  */
 export const MOST_PRIVATE_EVENTS_IN_A_WRITE = 50
 
