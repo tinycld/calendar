@@ -364,13 +364,13 @@ export function seedTimes(event: SeedEvent, clock: SeedAnchor): { start: number;
  */
 export const MANY_EVENTS = { calendars: 5, count: 5_000, repeatEach: 25 } as const
 
-/** The event `number`, from 1 to `MANY_EVENTS.count`. They fill a year around the anchor. */
+/** The event `number`, from 1 to `MANY_EVENTS.count`. They fill two years around the anchor. */
 export function manyEvent(number: number): SeedEvent & { calendarNumber: number } {
     const perCalendar = MANY_EVENTS.count / MANY_EVENTS.calendars
     const hour = 9 + (number % 9)
     const event = timed(
         'work',
-        ((number * 7) % 365) - 182,
+        ((number * 7) % 730) - 365,
         `+${hour}h`,
         `+${hour + 1}h`,
         `Load event ${number}`,

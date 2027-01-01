@@ -83,6 +83,20 @@ describe('the seed data of calendar', () => {
         expect(MEMBERS).toContainEqual({ calendar: 'team', role: 'editor' })
     })
 
+    // The shape of the baseline of the speed measure
+    test('the many events fill two years, about 200 in a month', () => {
+        const starts = Array.from({ length: MANY_EVENTS.count }, (_, index) =>
+            new Date(seedTimes(manyEvent(index + 1), START).start).toISOString()
+        )
+        const months = Map.groupBy(starts, start => start.slice(0, 7))
+        const sorted = starts.toSorted()
+        const days = (Date.parse(sorted.at(-1) ?? '') - Date.parse(sorted[0] ?? '')) / 86_400_000
+        expect(Math.round(days)).toBe(729)
+        const thisMonth = months.get(START.day.slice(0, 7))
+        expect(thisMonth?.length).toBeGreaterThan(180)
+        expect(thisMonth?.length).toBeLessThan(230)
+    })
+
     test('the many events are 5,000 in 5 calendars, and 200 of them repeat', () => {
         const many = Array.from({ length: MANY_EVENTS.count }, (_, index) => manyEvent(index + 1))
         expect(many).toHaveLength(5_000)

@@ -30,7 +30,7 @@ This is a feature package. It lives in `packages/calendar/` of a TinyCld clone. 
 | `hooks/`, `stores/` | The hooks and the UI state of the screens |
 | `components/`, `routes/` | The screens |
 | `client/` | The notification types and the key that opens the package |
-| `tests/` | The e2e specs |
+| `tests/` | The e2e specs. `tests/measure/` has the speed measure |
 | `help/` | The help topics in the app |
 
 ## CalDAV
@@ -49,6 +49,23 @@ From the root of the clone:
 pnpm run check
 pnpm run e2e packages/calendar/tests/calendar-events.spec.ts
 ```
+
+## Speed measure
+
+`tests/measure/` measures the built web app and a real `ferrobase serve` with a new data directory and 5,000 events (the seed `test-many-events`, two years, about 200 in a month). It is not part of the normal e2e run.
+
+- `speed.measure.ts`: the Month view, next month, save, CalDAV `PUT` and `calendar-query`, the memory of the server, and the bytes of a month of events with a large `ics`. Each time is the min, middle and max of 20 runs.
+- `work.measure.ts`: the reminder job, the delete job, the busy-copy hook and the query plans, directly after the seed, after a second start, and with the limit of the hooks divided by 4. It takes some minutes, because a job starts at the next minute.
+
+The first command builds the web app:
+
+```sh
+pnpm run e2e packages/calendar/tests/calendar-month-load.spec.ts
+pnpm exec playwright test -c packages/calendar/tests/measure/playwright.config.ts
+node packages/calendar/tests/measure/work.measure.ts
+```
+
+Measure on a quiet machine, and write `uptime` before and after.
 
 ## License
 
