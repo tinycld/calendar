@@ -40,6 +40,7 @@ const readOnly = { code: 'rejected', reason: 'package_read_only' }
 const noAccess = { code: 'rejected', reason: 'package_no_access' }
 const ownerFixed = { code: 'rejected', reason: 'owner_fixed' }
 const reservedUid = { code: 'rejected', reason: 'reserved_uid' }
+const wrongPerson = { code: 'rejected', reason: 'wrong_person' }
 const ICS = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Secret\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'
 
 let server: TestServer
@@ -502,13 +503,20 @@ describe('the fields of the server', () => {
                 )
                 await expect(update(who, EVENTS, event.id, values)).rejects.toMatchObject(denied)
             }
-            const ofGuest: Row[] = [{ user: who.id }, { is_private: true }]
+            const ofGuest: Row[] = [{ is_private: true }, { added_at: 1 }]
             for (const values of ofGuest) {
                 await expect(
                     insert(who, GUESTS, guestOf(event, 'bo@example.test', values))
                 ).rejects.toMatchObject(denied)
                 await expect(update(who, GUESTS, guest.id, values)).rejects.toMatchObject(denied)
             }
+            // A create can name the person of the address (`guests.test.ts`), and no later write can
+            await expect(
+                insert(who, GUESTS, guestOf(event, 'bo@example.test', { user: who.id }))
+            ).rejects.toMatchObject(wrongPerson)
+            await expect(update(who, GUESTS, guest.id, { user: who.id })).rejects.toMatchObject(
+                denied
+            )
         }
     })
 
@@ -831,16 +839,26 @@ describe('the audit log', () => {
     const fieldsOf = (name: 'calendars' | 'events' | 'guests') =>
         Object.keys(schema[name].compiled.fields).filter(field => !SHOWN[name]?.includes(field))
 
-    function expectHidden(entry: Row | undefined, names: readonly string[]) {
-        const changes = (entry?.changes ?? {}) as Record<string, unknown>
-        const snapshot = (entry?.snapshot ?? {}) as Record<string, unknown>
-        for (const name of names) {
-            if (name in changes) {
-                expect(changes[name], name).toMatchObject({ redacted: true })
-            }
-            if (name in snapshot && snapshot[name] !== null) {
-                expect(snapshot[name], name).toBe(REDACTED)
-            }
+    // The entry of a create has no values. The entry of a delete has each field of the record, and the entry of an update
+    // has each field that changed
+    function expectHidden(entry: Row, names: readonly string[]) {
+        const changes = (entry.changes ?? null) as Record<string, unknown> | null
+        const snapshot = (entry.snapshot ?? null) as Record<string, unknown> | null
+        if (entry.verb === 'created') {
+            expect({ changes, snapshot }).toEqual({ changes: null, snapshot: null })
+            return
+        }
+        if (entry.verb === 'deleted') {
+            expect(changes).toBeNull()
+            const hidden = names.filter(name => snapshot?.[name] === REDACTED)
+            expect(hidden).toEqual(names)
+            return
+        }
+        expect(snapshot).toBeNull()
+        const changed = names.filter(name => name in (changes ?? {}))
+        expect(changed.length).toBeGreaterThan(0)
+        for (const name of changed) {
+            expect(changes?.[name], name).toMatchObject({ redacted: true })
         }
     }
 

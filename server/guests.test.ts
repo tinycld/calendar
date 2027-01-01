@@ -18,6 +18,7 @@ import {
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import {
     CALENDARS,
+    calendarOf,
     EVENTS,
     emailOf,
     eventIn,
@@ -25,6 +26,7 @@ import {
     guestOf,
     held,
     ids,
+    invite,
     MEMBERS,
     team,
 } from '../tests/server-helpers'
@@ -73,11 +75,26 @@ async function changeEmail(who: SignedInClient, email: string) {
     await request(server.fetch, '/api/auth/email/change/confirm', { token })
 }
 
+/** The state after the person used a link of a mail to the address. */
+const setVerified = (who: { id: string }, email_verified = true) =>
+    server.records.update('users', who.id, { email_verified })
+
+/** A user whose address is proved, so an address alone links to the account. */
+async function verified() {
+    const who = await clients.signIn('member')
+    await setVerified(who)
+    await settleJobs(server)
+    return who
+}
+
+const disable = (who: { id: string }) =>
+    request(admin.fetch, `/api/auth/admin/users/${who.id}`, { disabled: true }, 'PATCH')
+
 /** A team, one more event, and a person who is no member and a guest of the event of the team. */
 async function invited() {
     const world = await team(clients)
     const other = await insert(world.owner, EVENTS, eventIn(world.calendar))
-    const guest = await clients.signIn('member')
+    const guest = await verified()
     const email = await emailOf(server, guest)
     const row = await insert(world.owner, GUESTS, guestOf(world.event, email))
     return { ...world, other, guest, email, row }
@@ -86,7 +103,7 @@ async function invited() {
 describe('the server fields of a guest row', () => {
     test('the server writes the address in lower case, the user and the mark', async () => {
         const { owner, event } = await team(clients)
-        const who = await clients.signIn('member')
+        const who = await verified()
         const email = await emailOf(server, who)
         const row = await insert(owner, GUESTS, guestOf(event, ` ${email.toUpperCase()} `))
         expect(await get(row.id)).toMatchObject({ email, user: who.id, is_private: false })
@@ -104,6 +121,7 @@ describe('the server fields of a guest row', () => {
     test('a new address of a row with no user sets the user, and the row stays with its event', async () => {
         const { owner, event, join } = await team(clients)
         const editor = await join('editor')
+        await setVerified(editor)
         const row = await insert(owner, GUESTS, guestOf(event, 'nobody@example.test'))
         const email = await emailOf(server, editor)
         await update(editor, GUESTS, row.id, { email: email.toUpperCase() })
@@ -191,7 +209,7 @@ describe('a guest who is no member', () => {
 
     test('two answers at one time both stay', async () => {
         const { owner, event, guest, row } = await invited()
-        const other = await clients.signIn('member')
+        const other = await verified()
         const theirs = await insert(owner, GUESTS, guestOf(event, await emailOf(server, other)))
         await Promise.all([
             update(guest, GUESTS, row.id, { answer: 'accepted' }),
@@ -246,8 +264,10 @@ describe('the user of an address', () => {
         return { ...world, row }
     }
 
-    test('a person who gets an account later sees the event', async () => {
+    // The probe of the security review: an admin makes an account for an outside address, with no mail to it
+    test('an account with an unproved address reads nothing until the address is verified', async () => {
         const { event, row } = await invitation('later@example.test')
+        await server.records.update(EVENTS, event.id, { visibility: 'private' })
         expect(await get(row.id)).toMatchObject({ user: null })
         const id = newId()
         await request(admin.fetch, '/api/auth/admin/users', {
@@ -257,14 +277,36 @@ describe('the user of an address', () => {
             sendMail: false,
         })
         await settleJobs(server)
-        expect(await get(row.id)).toMatchObject({ user: id })
         const person = await server.signInAs('later@example.test')
-        const answer = await person.fetch(`/api/ferrobase/v1/records/${EVENTS}/${event.id}`)
-        expect(answer.status).toBe(200)
+        const read = () => person.fetch(`/api/ferrobase/v1/records/${EVENTS}/${event.id}`)
+        expect((await read()).status).toBe(404)
+        expect(await get(row.id)).toMatchObject({ user: null })
+        // A new row finds no user either, also after a new address of the row
+        const second = await invitation('other@example.test')
+        await update(second.owner, GUESTS, second.row.id, { email: 'later@example.test' })
+        expect(await get(second.row.id)).toMatchObject({ user: null })
+        await setVerified({ id })
+        await settleJobs(server)
+        expect(await get(row.id)).toMatchObject({ user: id })
+        expect(await get(second.row.id)).toMatchObject({ user: id })
+        expect((await read()).status).toBe(200)
+    })
+
+    test('a verified user who is disabled gets no row by the address', async () => {
+        const who = await verified()
+        const email = await emailOf(server, who)
+        who.connection.close()
+        await disable(who)
+        const { row } = await invitation(email)
+        expect(await get(row.id)).toMatchObject({ user: null })
+        await setVerified(who, false)
+        await setVerified(who)
+        await settleJobs(server)
+        expect(await get(row.id)).toMatchObject({ user: null })
     })
 
     test('a new address of a user moves the access: the old rows are free', async () => {
-        const who = await clients.signIn('member')
+        const who = await verified()
         const old = await emailOf(server, who)
         const before = await invitation(old)
         const after = await invitation('moved@example.test')
@@ -304,11 +346,104 @@ describe('the user of an address', () => {
     })
 
     test('a deleted user has no row', async () => {
-        const who = await clients.signIn('member')
+        const who = await verified()
         const { row } = await invitation(await emailOf(server, who))
         who.connection.close()
         await request(admin.fetch, `/api/auth/admin/users/${who.id}`, {}, 'DELETE')
         await settleJobs(server)
         expect(await get(row.id)).toMatchObject({ user: null })
+    })
+})
+
+// An organization with no mail: a normal account is never verified, so the writer names the person of the picker
+describe('a person whom the writer names', () => {
+    const wrongPerson = { code: 'rejected', reason: 'wrong_person' }
+
+    async function named() {
+        const world = await team(clients)
+        const who = await clients.signIn('member')
+        const email = await emailOf(server, who)
+        return { ...world, who, email }
+    }
+
+    test('reads the event with no verified address', async () => {
+        const { owner, event, who, email } = await named()
+        await server.records.update(EVENTS, event.id, { visibility: 'private' })
+        const row = await insert(
+            owner,
+            GUESTS,
+            guestOf(event, email.toUpperCase(), { user: who.id })
+        )
+        expect(await get(row.id)).toMatchObject({ email, user: who.id })
+        expect(await ids(who, EVENTS)).toEqual([event.id])
+    })
+
+    test('can be the writer', async () => {
+        const { owner, event } = await team(clients)
+        const email = await emailOf(server, owner)
+        const row = await insert(owner, GUESTS, guestOf(event, email, { user: owner.id }))
+        expect(await get(row.id)).toMatchObject({ user: owner.id })
+    })
+
+    test('stays linked when a job runs and the address is the same', async () => {
+        const { owner, event, who, email } = await named()
+        const row = await insert(owner, GUESTS, guestOf(event, email, { user: who.id }))
+        await setVerified(who)
+        await settleJobs(server)
+        await setVerified(who, false)
+        await settleJobs(server)
+        expect(await get(row.id)).toMatchObject({ user: who.id })
+    })
+
+    test('is refused with another address, disabled, deleted or unknown', async () => {
+        const { owner, event, who, email } = await named()
+        const refused = (address: string, user: string) =>
+            expect(insert(owner, GUESTS, guestOf(event, address, { user }))).rejects.toMatchObject(
+                wrongPerson
+            )
+        await refused('else@example.test', who.id)
+        await refused(email, newId())
+        who.connection.close()
+        await disable(who)
+        await refused(email, who.id)
+        await request(admin.fetch, `/api/auth/admin/users/${who.id}`, {}, 'DELETE')
+        await refused(email, who.id)
+        expect(await ids(owner, GUESTS)).toEqual([])
+    })
+
+    test('is refused on a row in a calendar that the user does not write', async () => {
+        const { event } = await team(clients)
+        const attacker = await clients.signIn('member')
+        const own = await insert(attacker, CALENDARS, calendarOf(attacker))
+        const email = await emailOf(server, attacker)
+        for (const calendar of [event.calendar, own.id]) {
+            const row = guestOf({ id: event.id, calendar }, email, { user: attacker.id })
+            await expect(insert(attacker, GUESTS, row)).rejects.toMatchObject(denied)
+        }
+    })
+
+    test('is set only at the create: no client writes `user` or the mark later', async () => {
+        const { owner, event, who, email, join } = await named()
+        const viewer = await join('viewer')
+        const linked = await insert(owner, GUESTS, guestOf(event, email, { user: who.id }))
+        const free = await insert(owner, GUESTS, guestOf(event, 'nobody@example.test'))
+        const ofViewer = await invite(server, event, viewer)
+        const attempts: [SignedInClient, string, Row][] = [
+            [who, linked.id, { user: null }],
+            [who, linked.id, { user: viewer.id }],
+            [viewer, ofViewer.id, { user: who.id }],
+            [viewer, free.id, { user: viewer.id }],
+            [owner, linked.id, { user: null }],
+            [owner, free.id, { user: owner.id }],
+            [who, linked.id, { added_at: null }],
+            [owner, linked.id, { added_at: null }],
+        ]
+        for (const [client, id, set] of attempts) {
+            await expect(update(client, GUESTS, id, set)).rejects.toMatchObject(denied)
+        }
+        await expect(
+            insert(owner, GUESTS, guestOf(event, 'late@example.test', { added_at: 1 }))
+        ).rejects.toMatchObject(denied)
+        expect(await get(linked.id)).toMatchObject({ user: who.id })
     })
 })

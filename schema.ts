@@ -204,10 +204,15 @@ const events = collection({
 const inCalendarOfEvent = (guest: { event: Ref; calendar: Ref }) =>
     exists(events, e => and(eq(e.id, guest.event), eq(e.calendar, guest.calendar)))
 
+// A field write rule is judged on the new row at a create, and on the stored row at an update. The server writes
+// `added_at` after the create rules, and no client does. So `isNull(added_at)` says: this write is the create
+const atCreate = (guest: { added_at: Ref }) => isNull(guest.added_at)
+
 // The event, the address and the role of the guest of a user never change: the user of such a row could else move it to
-// a private event and read that event. A field write rule is judged on the new row at a create, where `user` is still
-// empty, and on the stored row at an update
-const fixedForUser = { write: (guest: { user: Ref }) => isNull(guest.user) }
+// a private event and read that event
+const fixedForUser = {
+    write: (guest: { user: Ref; added_at: Ref }) => or(isNull(guest.user), atCreate(guest)),
+}
 
 const guests = collection({
     fields: {
@@ -222,6 +227,7 @@ const guests = collection({
             default: 'pending',
         }),
         is_private: bool({ required: true, default: false }),
+        added_at: date(),
     },
     indexes: [
         { fields: ['event', 'email'], unique: true },
@@ -251,7 +257,9 @@ const guests = collection({
         delete: (guest): RuleExpr => writes(guest.calendar),
     },
     fieldRules: {
-        user: ofServer,
+        // At the create, a writer can name the account of the person (`server/guests.ts` checks it)
+        user: { write: atCreate },
+        added_at: ofServer,
         is_private: ofServer,
         event: fixedForUser,
         email: fixedForUser,

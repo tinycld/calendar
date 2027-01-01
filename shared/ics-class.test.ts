@@ -35,9 +35,26 @@ describe('classOf', () => {
         expect(classOf('')).toBeNull()
     })
 
-    test('reads only the first VEVENT', () => {
-        const two = `${text('SUMMARY:a')}${text('CLASS:PRIVATE')}`
-        expect(classOf(two)).toBeNull()
+    test('takes the most private class of all VEVENTs', () => {
+        const two = (a: string, b: string) => `${text(a)}${text(b)}`
+        expect(classOf(two('SUMMARY:a', 'CLASS:PRIVATE'))).toBe('private')
+        expect(classOf(two('CLASS:PUBLIC', 'CLASS:CONFIDENTIAL'))).toBe('private')
+        expect(classOf(two('CLASS:PUBLIC', 'CLASS:X-SECRET'))).toBe('private')
+        expect(classOf(two('CLASS:PRIVATE', 'CLASS:PUBLIC'))).toBe('private')
+        expect(classOf(two('SUMMARY:a', 'CLASS:PUBLIC'))).toBe('public')
+        expect(classOf(text('CLASS:PUBLIC', 'CLASS:PRIVATE'))).toBe('private')
+    })
+
+    // A component with no end must not hide the events after it
+    test('reads a VEVENT after a component with no END line', () => {
+        expect(classOf(`${text('BEGIN:VALARM')}${text('CLASS:PRIVATE')}`)).toBe('private')
+    })
+
+    test('takes each line end and spaces around a line', () => {
+        expect(classOf('BEGIN:VEVENT\rCLASS:PRIVATE\rEND:VEVENT\r')).toBe('private')
+        expect(classOf('BEGIN:VEVENT\rCLA\r\tSS:PRIVATE\rEND:VEVENT\r')).toBe('private')
+        expect(classOf(' BEGIN:VEVENT \r\nCLASS:PRIVATE  \r\nEND:VEVENT\t\r\n')).toBe('private')
+        expect(classOf('BEGIN:VEVENT\r\nCLASS:PUBLIC \nEND:VEVENT\r')).toBe('public')
     })
 })
 
@@ -61,6 +78,15 @@ describe('visibilityOfText: the visibility after a new text of a phone', () => {
         expect(visibilityOfText(pub, pub, 'private')).toBe('private')
         expect(visibilityOfText(pub, none, 'private')).toBe('private')
         expect(visibilityOfText(pub, null, 'private')).toBe('private')
+    })
+
+    // A series: the public line of one event was there before, so it is no change of the phone
+    test('an old public line of a series does not undo a private event', () => {
+        const series = `${pub}${priv}`
+        expect(visibilityOfText(pub, series, 'private')).toBe('private')
+        expect(visibilityOfText(`${pub}${pub}`, series, 'private')).toBe('private')
+        expect(visibilityOfText(series, series, 'private')).toBe('private')
+        expect(visibilityOfText(`${pub}${pub}`, `${priv}${priv}`, 'private')).toBe('public')
     })
 
     test('a public line counts when the phone changed a private line, or the event is not private', () => {

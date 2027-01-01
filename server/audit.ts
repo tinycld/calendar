@@ -35,5 +35,5 @@ auditCollection({ hooks }, 'calendar/events', {
 auditCollection({ hooks }, 'calendar/guests', {
     label: [],
     // `user` names the person as the address does, and `is_private` says what `visibility` says
-    redact: ['email', 'name', 'user', 'role', 'answer', 'is_private'],
+    redact: ['email', 'name', 'user', 'role', 'answer', 'is_private', 'added_at'],
 })
