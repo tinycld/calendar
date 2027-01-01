@@ -98,6 +98,28 @@ async function hidden(values: Row = {}) {
     return { ...world, viewer, secret }
 }
 
+/** How many events an aggregate of this user counts on sync, as `ferrobaseAggregate` of the app reads them. */
+function counted({ connection }: SignedInClient, title?: string): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const end = connection.aggregate(
+            EVENTS,
+            {
+                where: title ? { eq: [{ field: 'title' }, { value: title }] } : null,
+                groupBy: [],
+                measures: [{ fn: 'count', as: 'count' }],
+            },
+            {
+                onSnapshot(groups) {
+                    resolve(groups.reduce((sum, group) => sum + Number(group.values.count), 0))
+                    queueMicrotask(() => end())
+                },
+                onChange() {},
+                onError: reject,
+            }
+        )
+    })
+}
+
 const copiesOf = async (viewer: SignedInClient, event: { id: string }) =>
     (await rows(viewer, EVENTS)).filter(row => row.busy_for === event.id)
 
@@ -144,6 +166,9 @@ describe('the busy copy', () => {
     test('a viewer learns no title by a filter, an order, a count, a search or an error', async () => {
         const { viewer, secret, event } = await hidden()
         const copy = await copyOf(viewer, secret)
+        expect(await counted(viewer, SECRET.title)).toBe(0)
+        // The copy and the other event, and not the private one
+        expect(await counted(viewer)).toBe(2)
         const filtered = await queried(viewer, {
             where: { eq: [{ field: 'title' }, { value: SECRET.title }] },
         })

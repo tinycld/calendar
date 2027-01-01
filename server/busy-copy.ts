@@ -1,7 +1,7 @@
 import { type AdminDb, hooks } from 'ferrobase:server'
 import { and, inList } from '@ferrobase/client/filter'
 import { fields } from './ferrobase-fields.ts'
-import { partsOf } from './parts.ts'
+import { allOf, partsOf } from './parts.ts'
 
 const EVENTS = 'calendar/events'
 const GUESTS = 'calendar/guests'
@@ -26,7 +26,13 @@ type Write = Parameters<AdminDb['batch']>[0][number]
 
 const isPrivate = (row: { readonly visibility: string } | null) => row?.visibility === 'private'
 
-// One hook for all changes of a write, with one read and one write: it shares 100 ms with the audit log
+// The most guest rows that one write reads
+const MOST_GUESTS = 10_000
+
+// One hook for all changes of a write, with one read and one write: it shares 100 ms with the audit log.
+// There is no cap of events in one write or of guests on one event, and no screen makes that many. Measured: a write
+// with 200 private events passes, and so does an event with 450 guests. A larger one can fail with `hook_timeout`, as a
+// whole, so nothing is left open (G199).
 hooks.beforeCommit(EVENTS, async ({ changes, db }) => {
     // The writes of this hook are copies. A copy goes with its event by the cascade
     const real = changes.flatMap(({ id, record, old }) =>
@@ -81,9 +87,9 @@ hooks.beforeCommit(EVENTS, async ({ changes, db }) => {
         const rows = await db.find(GUESTS, {
             where: inList(guest.event, ids),
             fields: ['event', 'calendar', 'is_private'],
-            limit: 10_000,
+            limit: MOST_GUESTS,
         })
-        for (const row of rows) {
+        for (const row of allOf(rows, MOST_GUESTS)) {
             const next = wanted.get(row.event)
             if (next === undefined) continue
             const set = { calendar: next.calendar, is_private: next.is_private }

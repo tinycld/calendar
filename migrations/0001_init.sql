@@ -93,6 +93,7 @@ CREATE UNIQUE INDEX "ix_calendar_feeds:calendar" ON "calendar_feeds" ("calendar"
 CREATE INDEX "ix_calendar_feeds:_seq" ON "calendar_feeds" ("_seq");
 CREATE TABLE "calendar_guests" (
     "id" TEXT PRIMARY KEY NOT NULL,
+    "added_at" INTEGER CONSTRAINT "ck_calendar_guests_added_at" CHECK ("added_at" BETWEEN -8640000000000000 AND 8640000000000000),
     "answer" TEXT NOT NULL DEFAULT 'pending' CONSTRAINT "ck_calendar_guests_answer" CHECK ("answer" IN ('pending', 'accepted', 'declined', 'tentative')),
     "calendar" TEXT NOT NULL REFERENCES "calendar_calendars"("id") ON DELETE CASCADE,
     "email" TEXT NOT NULL,
