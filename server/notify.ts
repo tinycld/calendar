@@ -254,22 +254,18 @@ hooks.beforeCommit(GUESTS, async ({ changes, db }) => {
     const gone = changes.flatMap(({ record, old }) =>
         old?.user && record?.user !== old.user ? [{ record: old.event, user: old.user }] : []
     )
-    const removed = byRecord(gone)
-    if (removed.size === 0) return
-    // The delete of an event takes its guests, and the hook of the events handles it
-    for (const ids of partsOf([...removed.keys()])) {
+    // The delete of an event takes its guests, and the hook of the events handles it. A person who goes can still
+    // read the event in another way, for example as a member, so the job asks who reads it now
+    const left: string[] = []
+    for (const ids of partsOf([...new Set(gone.map(row => row.record))])) {
         const kept = await db.find(EVENTS, {
             where: and(inList(event.id, ids)),
             fields: ['calendar'],
             limit: ids.length,
         })
-        for (const { id } of kept) {
-            await notifications.withdrawNotifications(
-                { collection: EVENTS, id },
-                removed.get(id) ?? []
-            )
-        }
+        left.push(...kept.map(row => row.id))
     }
+    await recheck('record_id', left)
 })
 
 // One job for all deleted events of a write: a job of core for each one is too much for the hook
@@ -287,14 +283,12 @@ hooks.beforeCommit(EVENTS, async ({ changes }) => {
         const events = deleted.slice(start, start + JOB_PART)
         await jobs.enqueue(WITHDRAW_JOB, { events })
     }
-    const hidden = changes.flatMap(({ id, record, old }) =>
-        record?.visibility === 'private' &&
-        old !== null &&
-        old.visibility !== 'private' &&
-        !record.is_busy_copy
-            ? [id]
-            : []
-    )
+    // Fewer people can read an event that becomes private or that moves to another calendar
+    const hidden = changes.flatMap(({ id, record, old }) => {
+        if (record === null || old === null || record.is_busy_copy) return []
+        const isPrivateNow = record.visibility === 'private' && old.visibility !== 'private'
+        return isPrivateNow || record.calendar !== old.calendar ? [id] : []
+    })
     await recheck('record_id', hidden)
 })
 

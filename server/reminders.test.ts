@@ -22,6 +22,7 @@ import {
     guestOf,
     HOUR,
     MEMBERS,
+    memberOf,
     REMINDERS,
     team,
 } from '../tests/server-helpers'
@@ -346,6 +347,40 @@ describe('a due reminder', () => {
         await remove(owner, MEMBERS, invited.membership)
         await settleJobs(server)
         expect(reached(event)).toEqual(idsOf(owner, invited))
+    })
+
+    test('a moved event takes the reminders of those who cannot read it now', async () => {
+        const { owner, calendar, join } = await team(clients)
+        const viewer = await join('viewer')
+        const both = await join('viewer')
+        const other = await insert(owner, CALENDARS, calendarOf(owner))
+        await insert(owner, MEMBERS, memberOf(other, both, 'viewer'))
+        const event = await insert(owner, EVENTS, soon(calendar))
+        await makeDue(event)
+        await runJob()
+        expect(reached(event)).toEqual(idsOf(owner, viewer, both))
+
+        await update(owner, EVENTS, event.id, { calendar: other.id })
+        await settleJobs(server)
+        expect(reached(event)).toEqual(idsOf(owner, both))
+    })
+
+    test('a removed guest row takes the reminder only when no other way to read is left', async () => {
+        const { owner, calendar, join } = await team(clients)
+        const member = await join('viewer')
+        const stranger = await clients.signIn('member')
+        const event = await insert(owner, EVENTS, soon(calendar))
+        const where = { id: event.id, calendar: calendar.id }
+        const ofMember = await insert(owner, GUESTS, await guestFor(where, member))
+        const ofStranger = await insert(owner, GUESTS, await guestFor(where, stranger))
+        await makeDue(event)
+        await runJob()
+        expect(reached(event)).toEqual(idsOf(owner, member, stranger))
+
+        await remove(owner, GUESTS, ofMember.id)
+        await remove(owner, GUESTS, ofStranger.id)
+        await settleJobs(server)
+        expect(reached(event)).toEqual(idsOf(owner, member))
     })
 
     test('a member who becomes a viewer loses the reminders of private events', async () => {

@@ -260,7 +260,7 @@ function periodCost(rule: Rule, anchor: Anchor): number {
         DAILY: perDay,
         WEEKLY: perDay,
         MONTHLY: perMonth,
-        YEARLY: months === null ? 366 * perDay : months.length * perMonth,
+        YEARLY: months.length * perMonth,
     }
     return days[rule.freq] + rule.bySetPos.length
 }
@@ -333,7 +333,7 @@ interface Walked {
     occurrences: Occurrence[]
     /** The periods that the walk read */
     steps: number
-    /** The walk stopped at the end of its `work`, so instances can be missing */
+    /** The walk stopped at the end of its `work` or of its days, so instances can be missing */
     isCut?: boolean
 }
 
@@ -389,7 +389,7 @@ export function walk(
         if (!spend(work, cost)) return { occurrences, steps, isCut: true }
         const period = PERIODS[rule.freq](rule, anchor, k)
         // `!(<=)` also stops at a date that is too far for `Date`
-        if (!(period.from <= lastNear)) break
+        if (!(period.from <= lastNear)) return { occurrences, steps }
         steps++
         // A period with no day also counts, so that the walk always ends
         looked += Math.max(1, period.looked)
@@ -405,7 +405,7 @@ export function walk(
             if (day >= firstNear) add(instantOf(day), day)
         }
     }
-    return { occurrences, steps }
+    return { occurrences, steps, isCut: true }
 }
 
 /** The instances of `event` that touch `range`. Also for a single event: then one instance or none. */
