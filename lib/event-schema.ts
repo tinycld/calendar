@@ -1,4 +1,5 @@
 import { z } from '@tinycld/core/client/ui/form'
+import { timedRange } from './timed-range'
 
 const DATE_FIELDS = ['startDate', 'startTime', 'endDate', 'endTime']
 
@@ -13,7 +14,7 @@ const isTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 
 const day = z.string().refine(isDay, 'Use YYYY-MM-DD format')
 
-// The id is made when the guest goes on the list, so a second try of a save writes the same row
+// The id is made when the guest goes on the list, so a second try of a save knows the row that the first one stored
 const guestDraft = z.object({
     id: z.string(),
     email: z.string(),
@@ -42,6 +43,9 @@ export const eventSchema = z
         // The changes of the guest list. The stored rows and their answers are not values of the form
         added: z.array(guestDraft),
         removed: z.array(z.string()),
+        // Not shown: see `timed-range.ts`
+        storedStart: z.number().nullable(),
+        storedEnds: z.number().nullable(),
     })
     .superRefine(
         (values, ctx) => {
@@ -55,9 +59,9 @@ export const eventSchema = z
                 if (!isTime(values[name])) refuse(name, 'Use HH:MM format')
             }
             if (!isTime(values.startTime) || !isTime(values.endTime)) return
-            const start = `${values.startDate}T${values.startTime}`
+            const { start, ends } = timedRange(values)
             // An event of no length is a reminder of another app
-            if (`${values.endDate}T${values.endTime}` < start) refuse('endTime', END_FIRST)
+            if (ends < start) refuse('endTime', END_FIRST)
         },
         // Also with an empty title: each message of the form shows at one time
         { when: ({ issues }) => !issues.some(i => DATE_FIELDS.includes(String(i.path?.[0]))) }

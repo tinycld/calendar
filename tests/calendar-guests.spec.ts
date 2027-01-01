@@ -1,6 +1,7 @@
 // Guests and answers, and who can change an event. Each test writes, so each one has its own server
 import {
     expect,
+    holdWrites,
     loginAs,
     navigateToPackage,
     PHONE,
@@ -11,6 +12,7 @@ import {
     TEST_USER_NAME,
     TEST_USER_PASSWORD,
     test,
+    watchSaves,
 } from '@tinycld/core/e2e-helpers'
 import { SEED_ZONE } from '../shared/seed-data'
 import {
@@ -110,6 +112,129 @@ test('the organizer adds guests by address and from people, and removes one', as
     await expect(popover(page).getByText('Guests (1)')).toBeVisible()
     await expect(guestRow(page, STRANGER)).toHaveCount(0)
     await expect(guestRow(page, TEST_COLLABORATOR_EMAIL)).toBeVisible()
+})
+
+async function editEvent(page: Page, title: string) {
+    await openRow(page, title)
+    await popover(page).getByRole('button', { name: 'Edit event', exact: true }).click()
+    await expect(heading(page, 'Edit Event')).toBeVisible()
+}
+
+test('a guest is removed and added again in one save', async ({
+    page,
+    seedClock,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    await openCalendar(page, { startAt: server.url })
+    await showView(page, 'Schedule')
+    await newEvent(page)
+    await field(page, 'Title').fill('Again')
+    await fillTimes(page, seedDay(seedClock), '07:00', '08:00')
+    await addCollaborator(page)
+    await addGuest(page, STRANGER)
+    await saveForm(page)
+
+    await editEvent(page, 'Again')
+    await button(page, `Remove ${STRANGER}`).click()
+    await addGuest(page, STRANGER)
+    // From a person of the directory to a typed address
+    await button(page, `Remove ${TEST_COLLABORATOR_EMAIL}`).click()
+    await addGuest(page, TEST_COLLABORATOR_EMAIL)
+    await saveForm(page, 'Edit Event')
+
+    await openRow(page, 'Again')
+    await expect(popover(page).getByText('Guests (2)')).toBeVisible()
+})
+
+test('a second save after a lost answer adds no guest two times', async ({
+    page,
+    seedClock,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    const held = await holdWrites(page)
+    await openCalendar(page, { startAt: server.url })
+    await showView(page, 'Schedule')
+    await newEvent(page)
+    await field(page, 'Title').fill('Once more')
+    await fillTimes(page, seedDay(seedClock), '07:00', '08:00')
+    await saveForm(page)
+
+    await editEvent(page, 'Once more')
+    await addGuest(page, STRANGER)
+    held.start()
+    await button(page, 'Save').click()
+    await held.loseAnswer()
+    held.stop()
+    await expect(heading(page, 'Edit Event')).toBeVisible()
+    // The row that the server stored comes back, and it is the one of the form
+    await expect(guestRow(page, STRANGER).getByText('Awaiting')).toBeVisible()
+    await expect(guestRow(page, STRANGER)).toHaveCount(1)
+    await saveForm(page, 'Edit Event')
+
+    await openRow(page, 'Once more')
+    await expect(popover(page).getByText('Guests (1)')).toBeVisible()
+})
+
+test('Save takes a guest who is typed and not added, or says why not', async ({
+    page,
+    seedClock,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    const saves = watchSaves(page)
+    await openCalendar(page, { startAt: server.url })
+    await showView(page, 'Schedule')
+    await newEvent(page)
+    await field(page, 'Title').fill('Typed only')
+    await fillTimes(page, seedDay(seedClock), '07:00', '08:00')
+    await field(page, 'Add guests').fill('not-an-email')
+    await button(page, 'Save').click()
+    await expect(page.getByText('Enter a valid email address')).toBeVisible()
+    await expect(heading(page, 'New Event')).toBeVisible()
+    expect(saves.filter(save => save.includes('calendar/events'))).toEqual([])
+
+    await field(page, 'Add guests').fill(STRANGER)
+    await saveForm(page)
+    await editEvent(page, 'Typed only')
+    await expect(guestRow(page, STRANGER)).toBeVisible()
+    // Also with no other change of the form
+    await field(page, 'Add guests').fill('second@example.com')
+    await saveForm(page, 'Edit Event')
+
+    await openRow(page, 'Typed only')
+    await expect(popover(page).getByText('Guests (2)')).toBeVisible()
+})
+
+test('the keys of the details answer an invitation', async ({
+    page,
+    seedClock,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    await openCalendar(page, { startAt: server.url })
+    await showView(page, 'Schedule')
+    await inviteCollaborator(page, 'By keys', seedDay(seedClock))
+
+    const invitee = await signInAsCollaborator(page, { startAt: server.url })
+    try {
+        await navigateToPackage(invitee.page, 'calendar')
+        await showView(invitee.page, 'Schedule')
+        await openRow(invitee.page, 'By keys')
+        const choice = (name: string) =>
+            popover(invitee.page).getByTestId('event-rsvp').getByRole('radio', { name })
+        for (const [key, name] of [
+            ['y', 'Yes'],
+            ['n', 'No'],
+            ['m', 'Maybe'],
+        ] as const) {
+            await invitee.page.keyboard.press(key)
+            await expect(choice(name)).toBeChecked()
+        }
+    } finally {
+        await invitee.close()
+    }
 })
 
 test('an invited non-member sees the event under Invitations and answers it', async ({

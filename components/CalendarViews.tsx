@@ -18,6 +18,8 @@ export function CalendarViews() {
     return (
         <View className="flex-1">
             <Message isVisible={isMissing} text="This event is not there, or you cannot open it." />
+            <Message isVisible={grid.isCalendarsFailed} text="The calendars did not load." />
+            <Message isVisible={grid.isInvitationsFailed} text="The invitations did not load." />
             <Message isVisible={grid.isTooMany} text="Too many events to show. Hide a calendar." />
             <Message isVisible={grid.isFailed && !grid.isTooMany} text="The events did not load." />
             <Shown view={view} grid={grid} openItem={openItem} />

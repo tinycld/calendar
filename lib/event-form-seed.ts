@@ -3,14 +3,13 @@
 import { toDateString } from '@tinycld/core/shared/lib/dates'
 import { allDayRange, lastDayOf } from '../shared/all-day'
 import type { EventFormValues } from './event-schema'
+import { timedRange } from './timed-range'
 
 const HOUR = 3_600_000
 const HALF_HOUR = HOUR / 2
 
 const timeText = (date: Date) =>
     `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-
-const timeOfDevice = (day: string, time: string) => new Date(`${day}T${time}:00`).getTime()
 
 export interface StoredEvent {
     title?: string | null
@@ -60,6 +59,8 @@ export function valuesOf(event: StoredEvent): EventFormValues {
         reminder_minutes: event.reminder_minutes ?? 0,
         added: [],
         removed: [],
+        storedStart: event.all_day ? null : event.start,
+        storedEnds: event.all_day ? null : event.ends,
     }
 }
 
@@ -90,10 +91,7 @@ export const nextHalfHour = (now: Date) =>
 /** `start` and `ends` as the form says them. */
 export function storedTimes(values: EventFormValues): { start: number; ends: number } {
     if (values.all_day) return allDayRange(values.startDate, values.endDate)
-    return {
-        start: timeOfDevice(values.startDate, values.startTime),
-        ends: timeOfDevice(values.endDate, values.endTime),
-    }
+    return timedRange(values)
 }
 
 // Only a side that the user changed is written: the form has no seconds, and the stored time can have them

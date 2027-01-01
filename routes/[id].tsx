@@ -12,6 +12,7 @@ import { FormPage } from '../components/FormPage'
 import { GuestsField } from '../components/GuestsField'
 import { useCalendarRights } from '../hooks/use-calendar-rights'
 import { useEditEvent } from '../hooks/use-edit-event'
+import { useGuestEntry } from '../hooks/use-guest-entry'
 import { useNewEvent } from '../hooks/use-new-event'
 import { deviceZone } from '../lib/device-zone'
 import { nextHalfHour } from '../lib/event-form-seed'
@@ -71,14 +72,24 @@ function NewPage({ calendar, rights, goBack }: Omit<ContentProps, 'id'> & { cale
     })
     const { control, formState } = event.form
     const added = useController({ control, name: 'added' }).field
+    const guests = useGuestEntry({
+        stored: [],
+        added: added.value,
+        removed: [],
+        // Of the values of now: the save reads them before the next render
+        onAdd: guest => added.onChange([...event.form.getValues('added'), guest]),
+    })
     // The start is filled in: only what the user did is a change. A title of quick create is text of the user
-    const isDirty = formState.isDirty || Boolean(draft?.title)
+    const isDirty = formState.isDirty || Boolean(draft?.title) || guests.text.trim() !== ''
+    const save = async () => {
+        if ((await guests.take()) !== false) event.onSave()
+    }
 
     return (
         <FormPage
             title="New Event"
             onBack={goBack}
-            onSave={event.onSave}
+            onSave={() => void save()}
             isSaving={event.isSaving}
             isSaved={event.isSaved}
             isDirty={isDirty}
@@ -92,10 +103,8 @@ function NewPage({ calendar, rights, goBack }: Omit<ContentProps, 'id'> & { cale
             }
             guests={
                 <GuestsField
-                    stored={[]}
+                    entry={guests}
                     added={added.value}
-                    removed={[]}
-                    onAdd={guest => added.onChange([...added.value, guest])}
                     onRemoveAdded={id => added.onChange(added.value.filter(g => g.id !== id))}
                     onRemoveStored={NOTHING}
                 />
@@ -110,21 +119,35 @@ function EditPage({ id, rights, goBack }: ContentProps) {
     const back = { label: 'Back to calendar', onPress: goBack }
 
     if (edit.isLoading) return <PageLoading />
-    // What the user typed stays on the screen when another device deletes the event
-    if (!event && !edit.isDirty) {
-        return <EmptyState message="This event is not there any more" action={back} />
-    }
-    if (event && !rights.writes(event.calendar)) {
-        const message = rights.byId.get(event.calendar)?.is_subscribed
-            ? 'Events from subscribed calendars cannot be edited'
-            : 'You can view this event but not change it'
-        return <EmptyState message={message} action={back} />
-    }
-    return <EditForm edit={edit} rights={rights} goBack={goBack} />
+    const problem = problemOf(event, rights)
+    // A form with changes stays, with the reason: the typed text must not go with the right
+    if (problem && !edit.isDirty) return <EmptyState message={problem} action={back} />
+    return <EditForm edit={edit} rights={rights} goBack={goBack} problem={problem} />
 }
 
-function EditForm({ edit, rights, goBack }: Omit<ContentProps, 'id'> & { edit: Edit }) {
+/** Why the user cannot save this event. `undefined` when they can. */
+function problemOf(event: Edit['event'], rights: Rights) {
+    if (!event) return 'This event is not there any more'
+    if (rights.writes(event.calendar)) return undefined
+    return rights.byId.get(event.calendar)?.is_subscribed
+        ? 'Events from subscribed calendars cannot be edited'
+        : 'You can view this event but not change it'
+}
+
+type EditFormProps = Omit<ContentProps, 'id'> & { edit: Edit; problem: string | undefined }
+
+function EditForm({ edit, rights, goBack, problem }: EditFormProps) {
     const { control, formState } = edit.form
+    const guests = useGuestEntry({
+        stored: edit.stored,
+        added: edit.guestChanges.added,
+        removed: edit.guestChanges.removed,
+        onAdd: edit.addGuest,
+    })
+    const save = async () => {
+        const typed = await guests.take()
+        if (typed !== false) edit.onSave(typed)
+    }
     const zone = edit.event?.timezone
     const calendarZone = rights.byId.get(edit.event?.calendar ?? '')?.timezone
     const isOtherZone = !edit.event?.all_day && zone && zone !== deviceZone()
@@ -133,10 +156,11 @@ function EditForm({ edit, rights, goBack }: Omit<ContentProps, 'id'> & { edit: E
         <FormPage
             title="Edit Event"
             onBack={goBack}
-            onSave={edit.onSave}
+            onSave={() => void save()}
+            problem={problem}
             isSaving={edit.isSaving}
             isSaved={edit.isSaved}
-            isDirty={edit.isDirty}
+            isDirty={edit.isDirty || guests.text.trim() !== ''}
             fields={
                 <EventForm
                     control={control}
@@ -148,10 +172,8 @@ function EditForm({ edit, rights, goBack }: Omit<ContentProps, 'id'> & { edit: E
             }
             guests={
                 <GuestsField
-                    stored={edit.stored}
+                    entry={guests}
                     added={edit.guestChanges.added}
-                    removed={edit.guestChanges.removed}
-                    onAdd={edit.addGuest}
                     onRemoveAdded={edit.removeAdded}
                     onRemoveStored={edit.removeStored}
                 />

@@ -11,7 +11,7 @@ import {
 } from 'react-native'
 import { useCalendarRights } from '../hooks/use-calendar-rights'
 import type { PressItem } from '../hooks/use-calendar-view'
-import { type GridItem, partOfDay } from '../lib/grid-items'
+import { endsInDay, type GridItem, partOfDay } from '../lib/grid-items'
 import { layoutTimedEvents } from '../lib/layout'
 import { hourLabel, longDayOf } from '../lib/view-dates'
 import { useEventDraftStore } from '../stores/event-draft-store'
@@ -54,6 +54,7 @@ export function TimeGrid({
             hasBorder={index < days.length - 1}
             onPress={onPress}
             onSlot={openQuick}
+            canAdd={rights.writable.length > 0}
             writes={rights.writes}
             columnIndex={index}
             columnCount={days.length}
@@ -77,6 +78,7 @@ interface DayColumnProps {
     hasBorder: boolean
     onPress: PressItem
     onSlot: (start: Date) => void
+    canAdd: boolean
     writes: (calendar: string) => boolean
     columnIndex: number
     columnCount: number
@@ -91,9 +93,34 @@ function slotOf(day: Date, y: number | undefined) {
     return start
 }
 
+/** The free place of a day: a press makes an event at that time. */
+function Slot({
+    isVisible,
+    day,
+    onSlot,
+}: {
+    isVisible: boolean
+    day: Date
+    onSlot: (start: Date) => void
+}) {
+    const pressedY = useRef<number | undefined>(undefined)
+    if (!isVisible) return null
+    return (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`New event on ${longDayOf(day)}`}
+            className="absolute inset-0"
+            // The press event of the web has no place: the press-in has it
+            onPressIn={event => {
+                pressedY.current = event.nativeEvent.locationY
+            }}
+            onPress={() => onSlot(slotOf(day, pressedY.current))}
+        />
+    )
+}
+
 function DayColumn(props: DayColumnProps) {
     const { day, items, hasBorder, onPress, onSlot, writes, width } = props
-    const pressedY = useRef<number | undefined>(undefined)
     const borderColor = useThemeColor('border')
     const shown = items.flatMap(item => {
         const part = item.allDay ? null : partOfDay(item, day)
@@ -126,7 +153,7 @@ function DayColumn(props: DayColumnProps) {
                 layout={layout}
                 onPress={onPress}
                 canDrag={item.isMovable === true && writes(item.calendar ?? '')}
-                hasEnd={toDateString(item.end) === toDateString(day)}
+                hasEnd={endsInDay(item, day)}
                 hourHeight={HOUR_HEIGHT}
                 columnIndex={props.columnIndex}
                 columnCount={props.columnCount}
@@ -146,16 +173,7 @@ function DayColumn(props: DayColumnProps) {
         >
             {lines}
             {/* Below the blocks, which take their own presses */}
-            <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`New event on ${longDayOf(day)}`}
-                className="absolute inset-0"
-                // The press event of the web has no place: the press-in has it
-                onPressIn={event => {
-                    pressedY.current = event.nativeEvent.locationY
-                }}
-                onPress={() => onSlot(slotOf(day, pressedY.current))}
-            />
+            <Slot isVisible={props.canAdd} day={day} onSlot={onSlot} />
             {blocks}
             <NowLine isVisible={isToday(day)} />
         </View>

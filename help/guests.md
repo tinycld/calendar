@@ -11,7 +11,7 @@ order: 30
 2. In **Add guests**, type a name or an email address.
 3. To add a person from the list below the field, press their name. The list shows the people of your organization, and your contacts when the Contacts app is installed.
 4. To add an address that is not in the list, type the full address and press **Enter** or **Add**.
-5. Press **Save**. Guests are not stored until you save the event.
+5. Press **Save**. Guests are not stored until you save the event. **Save** also adds an address that is still in the field.
 
 Each new guest starts as **Awaiting**. A guest who uses the app sees the invitation in their calendar (see below) and gets an "Invitation" notification. To stop these notifications, turn off **Invitations to events** in **Settings → Notifications**.
 
@@ -35,7 +35,7 @@ When your email address is on an event's guest list, the event shows in your cal
 ## To answer an invitation
 
 1. Open the event in the calendar.
-2. Next to **Going?**, press **Yes**, **No**, or **Maybe**.
+2. Next to **Going?**, press **Yes**, **No**, or **Maybe**. With a keyboard, press `Y`, `N`, or `M`.
 
 You can change your answer at any time. For a repeating event, the answer is for all of its events. You can answer if you are an owner, editor, or viewer of the event's calendar, or if the calendar is not shared with you at all.
 

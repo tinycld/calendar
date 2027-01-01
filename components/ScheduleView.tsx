@@ -3,6 +3,7 @@ import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { addDays, isToday, toDateString } from '@tinycld/core/shared/lib/dates'
 import { useMemo } from 'react'
 import { FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useCalendarRights } from '../hooks/use-calendar-rights'
 import type { PressItem } from '../hooks/use-calendar-view'
 import { calendarColors } from '../lib/calendar-color'
 import { byStart, type GridItem, partOfDay } from '../lib/grid-items'
@@ -146,14 +147,18 @@ const morningOf = (date: Date) => new Date(new Date(date).setHours(9, 0, 0, 0))
 
 function Nothing({ isVisible, date }: { isVisible: boolean; date: Date }) {
     const openQuick = useEventDraftStore(s => s.openQuick)
+    const canAdd = useCalendarRights().writable.length > 0
     if (!isVisible) return null
+    const words = <Text className="text-[13px] text-muted-foreground italic">Nothing planned</Text>
+    // A user who can write in no calendar has nothing to press
+    if (!canAdd) return <View className="min-h-11 justify-center">{words}</View>
     return (
         <Pressable
             accessibilityRole="button"
             className="min-h-11 justify-center"
             onPress={() => openQuick(morningOf(date))}
         >
-            <Text className="text-[13px] text-muted-foreground italic">Nothing planned</Text>
+            {words}
         </Pressable>
     )
 }

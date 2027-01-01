@@ -3,6 +3,7 @@ import {
     addMonths,
     fromDateString,
     getMonthGrid,
+    isSameDay,
     startOfDay,
     startOfWeek,
 } from '@tinycld/core/shared/lib/dates'
@@ -32,13 +33,26 @@ export function viewModeOf(text: string | undefined): ViewMode {
     return 'week'
 }
 
-/** The day that the views show: of `date`, else of the instant `at` of a link, else today. */
-export function focusDateOf(date: string | undefined, at: string | undefined): Date {
+/**
+ * The day that the views show: of `date`, else of the instant `at` of a link, else today. An all-day event is at
+ * midnight UTC of its day, so its day is the UTC date of `at` and not the day of the device.
+ */
+export function focusDateOf(
+    date: string | undefined,
+    at: string | undefined,
+    isAllDay = false
+): Date {
     const named = date ? fromDateString(date) : null
     if (named) return named
     const instant = new Date(Number(at || Number.NaN))
-    return startOfDay(Number.isNaN(instant.getTime()) ? new Date() : instant)
+    if (Number.isNaN(instant.getTime())) return startOfDay(new Date())
+    const utcDay = isAllDay ? fromDateString(instant.toISOString().slice(0, 10)) : null
+    return utcDay ?? startOfDay(instant)
 }
+
+/** The last instant that an event covers: one that ends at midnight does not reach the next day. */
+export const lastInstantOf = ({ start, end }: { start: Date; end: Date }) =>
+    new Date(Math.max(start.getTime(), end.getTime() - 1))
 
 export function endOfDay(date: Date): Date {
     const result = new Date(date)
@@ -101,6 +115,17 @@ export const hourLabel = (hour: number) => `${clockHour(hour)} ${suffixOf(hour)}
 /** `9:00 AM` */
 export const timeOf = (date: Date) =>
     `${clockHour(date.getHours())}:${minutesOf(date)} ${suffixOf(date.getHours())}`
+
+/** The days and times of an event, with its last day when that is another one. */
+export function whenOf(times: { start: Date; end: Date }, isAllDay: boolean): string {
+    const { start, end } = times
+    const first = longDayOf(start)
+    const last = longDayOf(lastInstantOf(times))
+    const isOneDay = isSameDay(start, lastInstantOf(times))
+    if (isAllDay) return isOneDay ? first : `${first} – ${last}`
+    if (isOneDay) return `${first}\n${timeOf(start)} – ${timeOf(end)}`
+    return `${first}, ${timeOf(start)} –\n${last}, ${timeOf(end)}`
+}
 
 /** `9 AM` or `9:30 AM`, the time in a block of the time grid */
 export function blockTimeOf(date: Date): string {

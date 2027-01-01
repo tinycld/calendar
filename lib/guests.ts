@@ -22,6 +22,13 @@ export const addGuestSchema = (taken: string[]) =>
             .refine(email => !taken.includes(email), 'Already on the guest list'),
     })
 
+/**
+ * The guests of the form that are not stored. A save with a lost answer can have stored one, and its row then shows
+ * with the stored ones.
+ */
+export const notStored = <G extends { id: string }>(added: G[], stored: { id: string }[]) =>
+    added.filter(guest => !stored.some(row => row.id === guest.id))
+
 export interface Suggestion {
     key: string
     name: string

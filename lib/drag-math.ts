@@ -19,10 +19,16 @@ export function pxToDayDelta(deltaPx: number, columnWidth: number): number {
 
 const minutesOfDay = (date: Date) => date.getHours() * 60 + date.getMinutes()
 
+/**
+ * `minutes` later on the clock of the wall. Not `setMinutes`: in the hour that comes two times, it takes the first one
+ * also for a time of the second one.
+ */
 function addMinutes(date: Date, minutes: number) {
-    const next = new Date(date)
-    next.setMinutes(next.getMinutes() + minutes)
-    return next
+    const elapsed = new Date(date.getTime() + minutes * 60_000)
+    const change = elapsed.getTimezoneOffset() - date.getTimezoneOffset()
+    const onWall = new Date(elapsed.getTime() + change * 60_000)
+    // In the hour that the clocks skip, that wall time is not there
+    return onWall.getTimezoneOffset() === elapsed.getTimezoneOffset() ? onWall : elapsed
 }
 
 /** The midnight that ends the day on which an event ends. */
@@ -40,7 +46,10 @@ interface DragArgs {
 
 /** A drag of the lower edge: only the end moves, and it stays in the day where it is. */
 export function resizeEnd({ start, end, hourHeight, deltaPx }: DragArgs & { deltaPx: number }) {
-    const moved = addMinutes(end, pxToSnappedMinutes(deltaPx, hourHeight))
+    const minutes = pxToSnappedMinutes(deltaPx, hourHeight)
+    // Also for an end that is less than the shortest length after its start
+    if (minutes === 0) return end
+    const moved = addMinutes(end, minutes)
     const earliest = start.getTime() + MIN_DURATION_MS
     const latest = endOfLastDay(end).getTime()
     return new Date(Math.min(latest, Math.max(earliest, moved.getTime())))
@@ -60,6 +69,7 @@ export function moveEvent({
     const latest = Math.max(before, DAY_MINUTES - Math.round(length / 60_000))
     const after = Math.min(latest, Math.max(0, before + pxToSnappedMinutes(deltaPxY, hourHeight)))
     const moved = addMinutes(start, after - before)
-    moved.setDate(moved.getDate() + deltaDays)
+    // With no day to move, a write of the date would take the first of the two times of a repeated hour
+    if (deltaDays !== 0) moved.setDate(moved.getDate() + deltaDays)
     return { start: moved, end: new Date(moved.getTime() + length) }
 }

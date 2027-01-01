@@ -85,6 +85,17 @@ describe('columnsOf', () => {
         })
     })
 
+    // 4 April 2027 in Auckland: 02:00 to 03:00 comes two times, first with UTC+13
+    it('stores the later instant of an end that the clocks repeat', () => {
+        const night = { ...all, startDate: '2027-04-04', endDate: '2027-04-04' }
+        const values = { ...night, startTime: '02:30', endTime: '02:10' }
+        const changes = { startDate: '2027-04-04', startTime: '02:30', endTime: '02:10' }
+        expect(columnsOf(changes, values)).toEqual({
+            start: Date.UTC(2027, 3, 3, 13, 30),
+            ends: Date.UTC(2027, 3, 3, 14, 10),
+        })
+    })
+
     it('stores no repeat and an empty text as null', () => {
         expect(columnsOf({ recurrence: '', location: '', description: '' }, all)).toEqual({
             recurrence: null,

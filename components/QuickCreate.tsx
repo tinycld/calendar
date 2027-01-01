@@ -1,4 +1,3 @@
-import { Button, ButtonText } from '@tinycld/core/client/ui/button'
 import { DIALOG_SUBMIT_SHORTCUT, Dialog } from '@tinycld/core/client/ui/dialog'
 import {
     type FieldErrors,
@@ -7,6 +6,7 @@ import {
     useFormErrors,
     useWatch,
 } from '@tinycld/core/client/ui/form'
+import { ShortcutButton } from '@tinycld/core/client/ui/shortcut-button'
 import { Text } from 'react-native'
 import { useCalendarRights } from '../hooks/use-calendar-rights'
 import { useNewEvent } from '../hooks/use-new-event'
@@ -17,21 +17,25 @@ import { useEventDraftStore } from '../stores/event-draft-store'
 
 const HOUR = 3_600_000
 
+// The focus is in the title, so the key acts there too
+const MORE_SHORTCUT = { keys: '$mod+Shift+Enter', scope: 'modal', allowInInputs: true } as const
+
 /** A title for a new event at the slot that the user pressed. */
 export function QuickCreate() {
     const start = useEventDraftStore(s => s.quickStart)
     const close = useEventDraftStore(s => s.closeQuick)
     const rights = useCalendarRights()
-    const calendar = rights.writable[0]
+    // None for a user who can write in no calendar: then there is nothing to offer
+    const calendar = rights.isReady ? rights.writable[0] : undefined
 
     return (
-        <Dialog isOpen={start !== null} onClose={close} title="New Event" size="sm">
-            <Content
-                start={start}
-                calendar={calendar?.id}
-                isReady={rights.isReady}
-                onClose={close}
-            />
+        <Dialog
+            isOpen={start !== null && calendar !== undefined}
+            onClose={close}
+            title="New Event"
+            size="sm"
+        >
+            <Content start={start} calendar={calendar?.id} onClose={close} />
         </Dialog>
     )
 }
@@ -39,29 +43,13 @@ export function QuickCreate() {
 function Content({
     start,
     calendar,
-    isReady,
     onClose,
 }: {
     start: number | null
     calendar: string | undefined
-    isReady: boolean
     onClose: () => void
 }) {
-    if (start === null || !isReady) return null
-    if (!calendar) {
-        return (
-            <>
-                <Dialog.Body>
-                    <Text className="text-sm text-foreground">
-                        Create a calendar before adding events.
-                    </Text>
-                </Dialog.Body>
-                <Dialog.Footer>
-                    <Dialog.CancelButton onPress={onClose} label="Close" />
-                </Dialog.Footer>
-            </>
-        )
-    }
+    if (start === null || !calendar) return null
     // A new form for another slot
     return <QuickForm key={start} start={new Date(start)} calendar={calendar} onClose={onClose} />
 }
@@ -103,9 +91,13 @@ function QuickForm({
                 </Text>
             </Dialog.Body>
             <Dialog.Footer>
-                <Button variant="ghost" size="sm" onPress={more}>
-                    <ButtonText>More options</ButtonText>
-                </Button>
+                <ShortcutButton
+                    label="More options"
+                    shortcut={MORE_SHORTCUT}
+                    variant="ghost"
+                    size="sm"
+                    onPress={more}
+                />
                 <Dialog.CancelButton onPress={onClose} />
                 <Dialog.ActionButton
                     label="Save"

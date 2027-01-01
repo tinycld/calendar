@@ -1,6 +1,6 @@
 // What a view draws: one item for each instance of an event, and one for each item of another source
 import type { EventSourceItem } from '@tinycld/core/client/lib/event-sources/types'
-import { addDays, fromDateString } from '@tinycld/core/shared/lib/dates'
+import { addDays, fromDateString, toDateString } from '@tinycld/core/shared/lib/dates'
 import { lastDayOf } from '../shared/all-day'
 import { expand, occurrenceId, type SeriesEvent } from '../shared/recurrence'
 import type { ZoneClock } from '../shared/zone-clock'
@@ -115,11 +115,19 @@ export function partOfDay(item: GridItem, day: Date): { start: Date; end: Date }
     nextDay.setHours(0, 0, 0, 0)
     const first = new Date(day)
     first.setHours(0, 0, 0, 0)
-    if (item.start >= nextDay || item.end <= first) return null
+    // An event that ends at midnight is not in the next day, but one with no length at midnight is
+    const endsBefore = item.end <= first && item.start < first
+    if (item.start >= nextDay || endsBefore) return null
     return {
         start: item.start < first ? first : item.start,
         end: item.end > dayEnd ? dayEnd : item.end,
     }
+}
+
+/** True for the day in whose column the item has its lower edge. An end at midnight belongs to the day before. */
+export function endsInDay(item: { start: Date; end: Date }, day: Date) {
+    const last = Math.max(item.start.getTime(), item.end.getTime() - 1)
+    return toDateString(new Date(last)) === toDateString(day)
 }
 
 /** All-day items first, then by the start. */

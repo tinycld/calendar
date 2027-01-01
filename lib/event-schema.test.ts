@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { eventSchema } from './event-schema'
 
 const valid = {
@@ -17,6 +17,8 @@ const valid = {
     reminder_minutes: 30,
     added: [],
     removed: [],
+    storedStart: null,
+    storedEnds: null,
 }
 
 function issuePaths(input: unknown) {
@@ -47,6 +49,29 @@ describe('eventSchema', () => {
             'endTime',
         ])
         expect(issuePaths({ ...valid, endTime: '09:00' })).toEqual([])
+    })
+
+    // 7 November 2027 in New York: 01:00 to 02:00 comes two times
+    describe('at a change of the clocks', () => {
+        const night = { ...valid, startDate: '2027-11-07', endDate: '2027-11-07' }
+        beforeAll(() => vi.stubEnv('TZ', 'America/New_York'))
+        afterAll(() => vi.unstubAllEnvs())
+
+        it('compares the instants, not the texts', () => {
+            expect(issuePaths({ ...night, startTime: '01:30', endTime: '01:10' })).toEqual([])
+            expect(issuePaths({ ...night, startTime: '01:30', endTime: '00:50' })).toEqual([
+                'endTime',
+            ])
+            expect(issuePaths({ ...night, startTime: '02:30', endTime: '02:10' })).toEqual([
+                'endTime',
+            ])
+        })
+
+        it('takes the stored instant of a text that did not change', () => {
+            // The stored start is the second 01:10, so 01:45 after it is the second one too
+            const stored = { ...night, storedStart: Date.UTC(2027, 10, 7, 6, 10) }
+            expect(issuePaths({ ...stored, startTime: '01:10', endTime: '01:45' })).toEqual([])
+        })
     })
 
     it('compares only the days of an all-day event, and needs no times', () => {

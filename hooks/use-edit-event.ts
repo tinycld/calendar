@@ -30,7 +30,7 @@ export function useEditEvent(id: string, onSaved: () => void) {
     })
 
     const save = useMutation({
-        mutationFn: ({ changes, values }: SaveInput) =>
+        mutationFn: ({ changes, values, added, removed }: SaveInput) =>
             atomic(() => {
                 const columns = columnsOf(changes, values)
                 if (Object.keys(columns).length > 0) {
@@ -38,7 +38,12 @@ export function useEditEvent(id: string, onSaved: () => void) {
                         Object.assign(draft, columns)
                     })
                 }
-                for (const guest of guestChanges.added) {
+                // The removals first: an added guest can have the address of a removed one, which one event has once
+                for (const guestId of removed) {
+                    if (guests.has(guestId)) guests.delete(guestId)
+                }
+                // Not a guest that a save with a lost answer stored already
+                for (const guest of added.filter(draft => !guests.has(draft.id))) {
                     guests.insert({
                         ...guest,
                         event: id,
@@ -46,9 +51,6 @@ export function useEditEvent(id: string, onSaved: () => void) {
                         role: 'attendee',
                         answer: 'pending',
                     })
-                }
-                for (const guestId of guestChanges.removed) {
-                    if (guests.has(guestId)) guests.delete(guestId)
                 }
             }),
         onSuccess: (_saved, { changes }) => {
@@ -59,14 +61,17 @@ export function useEditEvent(id: string, onSaved: () => void) {
     })
     const hasGuestChanges = guestChanges.added.length + guestChanges.removed.length > 0
 
-    const onSave = async () => {
+    // `typed` is the guest of the field "Add guests", which the state of this render does not have yet
+    const onSave = async (typed?: GuestDraft) => {
         const changes = await live.changes()
         if (!changes) return
-        if (Object.keys(changes).length === 0 && !hasGuestChanges) {
+        const added = typed ? [...guestChanges.added, typed] : guestChanges.added
+        const { removed } = guestChanges
+        if (Object.keys(changes).length === 0 && added.length + removed.length === 0) {
             onSaved()
             return
         }
-        save.mutate({ changes, values: { ...live.form.getValues(), ...changes } })
+        save.mutate({ changes, values: { ...live.form.getValues(), ...changes }, added, removed })
     }
 
     return {
@@ -77,7 +82,7 @@ export function useEditEvent(id: string, onSaved: () => void) {
         isDirty: live.isDirty || hasGuestChanges,
         isSaving: save.isPending || live.isReading,
         isSaved: save.isSuccess,
-        onSave: () => void onSave(),
+        onSave: (typed?: GuestDraft) => void onSave(typed),
         guestChanges,
         addGuest: (guest: GuestDraft) =>
             setGuestChanges(now => ({ ...now, added: [...now.added, guest] })),
@@ -94,4 +99,6 @@ export function useEditEvent(id: string, onSaved: () => void) {
 interface SaveInput {
     changes: Partial<EventFormValues>
     values: EventFormValues
+    added: GuestDraft[]
+    removed: string[]
 }

@@ -73,13 +73,26 @@ describe('layoutTimedEvents', () => {
         assert.deepEqual([found(rows, 'a').left, found(rows, 'a').width], [0, 50])
     })
 
-    it('leaves out all-day events and events with no length', () => {
-        const events = [makeEvent('a', 9, 10), makeAllDayEvent('b', 0), makeEvent('c', 9, 9)]
+    it('leaves out all-day events', () => {
+        const events = [makeEvent('a', 9, 10), makeAllDayEvent('b', 0)]
         assert.deepEqual(
             layoutTimedEvents(events, 0, HOUR_HEIGHT).map(row => row.id),
             ['a']
         )
         assert.deepEqual(layoutTimedEvents([], 0, HOUR_HEIGHT), [])
+    })
+
+    it('gives an event with no length a least height', () => {
+        const [row] = layoutTimedEvents([makeEvent('a', 9, 9)], 0, HOUR_HEIGHT)
+        assert.deepEqual(row, { id: 'a', top: 9 * HOUR_HEIGHT, height: 20, left: 0, width: 100 })
+    })
+
+    it('puts two events with no length at one time side by side', () => {
+        const rows = layoutTimedEvents([makeEvent('a', 9, 9), makeEvent('b', 9, 9)], 0, HOUR_HEIGHT)
+        assert.deepEqual(
+            rows.map(row => row.left),
+            [0, 50]
+        )
     })
 
     it('counts the top from the first hour of the grid', () => {
@@ -146,6 +159,28 @@ describe('layoutMonthEvents', () => {
         const cell = layoutMonthEvents(events, weekStart, 2).get(0)
         assert.equal(cell?.layouts.length, 2)
         assert.equal(cell?.overflowCount, 2)
+    })
+
+    it('says on each day how many events are hidden there', () => {
+        const events = [
+            makeAllDayEvent('a', 0, 2),
+            makeAllDayEvent('b', 0, 2),
+            makeAllDayEvent('c', 0, 2),
+            makeAllDayEvent('d', 1, 2),
+        ]
+        const cells = layoutMonthEvents(events, weekStart, 3)
+        assert.deepEqual(
+            [0, 1, 2].map(col => cells.get(col)?.overflowCount),
+            [0, 1, 1]
+        )
+    })
+
+    it('keeps an event that ends at midnight on one day', () => {
+        const cells = layoutMonthEvents([makeEvent('a', 23, 24)], weekStart, 3)
+        assert.deepEqual(
+            [0, 1].map(col => cells.get(col)?.layouts.map(l => l.isAllDay)),
+            [[false], []]
+        )
     })
 
     it('gives empty cells for no events', () => {

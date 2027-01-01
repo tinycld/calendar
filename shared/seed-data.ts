@@ -33,6 +33,14 @@ export const CALENDARS = [
         description: 'Company holidays',
         isShared: true,
     },
+    // `user@` is no member: an event of it shows only as an invitation
+    {
+        key: 'partner',
+        name: 'Partner',
+        color: '#f59e0b',
+        description: 'Calendar of a partner',
+        isShared: true,
+    },
 ] as const
 
 export type CalendarKey = typeof PERSONAL | (typeof CALENDARS)[number]['key']
@@ -126,6 +134,8 @@ const guest =
         answer,
         role,
     })
+// The seeded user, whose account the seed links to the row
+const me = guest('Test User', 'user@tinycld.org')
 const alice = guest('Alice Chen', 'alice@acme.co')
 const bob = guest('Bob Smith', 'bob@acme.co')
 const carol = guest('Carol Wu', 'carol@acme.co')
@@ -265,6 +275,10 @@ export const EVENTS: readonly SeedEvent[] = [
         reminder: 60,
         isFree: true,
     }),
+
+    // `user@` is a guest of both, and a member of Team only
+    timed('partner', 2, '+16h', '+17h', 'Partner Lunch', { guests: [me('pending')] }),
+    timed('team', 2, '+17h', '+18h', 'Roadmap Talk', { guests: [me('accepted')] }),
 
     timed('team', 4, '+9h', '+9h45m', 'Sync: Frontend', { reminder: 5 }),
     timed('team', 4, '+11h', '+11h45m', 'Sync: Backend', { reminder: 5 }),

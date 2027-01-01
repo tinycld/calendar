@@ -9,7 +9,7 @@ import { ConfirmDialog } from '@tinycld/core/client/ui/ConfirmDialog'
 import { ShortcutButton } from '@tinycld/core/client/ui/shortcut-button'
 import { ArrowLeft } from 'lucide-react-native'
 import { type ReactNode, useEffect, useMemo, useRef } from 'react'
-import { View } from 'react-native'
+import { Text, View } from 'react-native'
 
 interface FormPageProps {
     title: 'New Event' | 'Edit Event'
@@ -20,13 +20,15 @@ interface FormPageProps {
     isDirty: boolean
     /** True when the save ended: the page then goes back */
     isSaved: boolean
+    /** Why a save is not possible now: the page says it, and Save does nothing */
+    problem?: string
     fields: ReactNode
     guests: ReactNode
 }
 
 /** The page of the event form: its head, the fields and the guests, and the question before a leave. */
 export function FormPage(props: FormPageProps) {
-    const { title, onBack, onSave, isSaving, isDirty, isSaved, fields, guests } = props
+    const { title, onBack, onSave, isSaving, isDirty, isSaved, problem, fields, guests } = props
     const scopeOwner = useShortcutScope('compose')
     const muted = useThemeColor('muted-foreground')
     const isPhone = useBreakpoint() === 'mobile'
@@ -62,11 +64,12 @@ export function FormPage(props: FormPageProps) {
                     shortcut={{ keys: '$mod+Enter', scope: 'compose', allowInInputs: true }}
                     scopeOwner={scopeOwner}
                     onPress={onSave}
-                    isDisabled={isSaving}
+                    isDisabled={isSaving || problem !== undefined}
                     size="sm"
                     serverAction
                 />
             </View>
+            <Problem message={problem} />
             <KeyboardScrollView className="flex-1" contentContainerClassName="px-5 pb-10">
                 <View className={isPhone ? 'gap-6' : 'flex-row items-start gap-8'}>
                     <View className={isPhone ? '' : 'min-w-0 flex-[2]'}>{fields}</View>
@@ -85,6 +88,15 @@ export function FormPage(props: FormPageProps) {
             />
             <GoBack isVisible={isSaved} onBack={onBack} />
         </View>
+    )
+}
+
+function Problem({ message }: { message: string | undefined }) {
+    if (!message) return null
+    return (
+        <Text role="alert" className="px-5 pb-3 text-sm text-danger">
+            {message}
+        </Text>
     )
 }
 

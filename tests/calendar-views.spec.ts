@@ -9,9 +9,12 @@ import {
 } from '@tinycld/core/e2e-helpers'
 import { SEED_ZONE } from '../shared/seed-data'
 import {
+    addEvent,
     blocks,
     calendarBox,
     dateLabel,
+    longDay,
+    midnightOf,
     openCalendar,
     openLink,
     popover,
@@ -21,30 +24,6 @@ import {
 } from './helpers'
 
 const HOUR = 3_600_000
-
-type Server = Parameters<Parameters<typeof test>[2]>[0]['server']
-
-const midnightOf = (day: string) => Date.parse(`${day}T00:00:00Z`)
-
-const longDay = (day: string, options: Intl.DateTimeFormatOptions) =>
-    new Date(midnightOf(day)).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' })
-
-/**
- * A fixture: a calendar of the seeded user with one event at `start`. The app has no form for an event before Task 11
- * of the plan.
- */
-async function addEvent(server: Server, title: string, start: number) {
-    const owner = (await server.signInAs(TEST_USER_EMAIL)).id
-    const calendar = await server.records.create('calendar/calendars', { owner, name: title })
-    const event = await server.records.create('calendar/events', {
-        calendar: calendar.id,
-        title,
-        start,
-        ends: start + HOUR,
-        ical_uid: randomUUID(),
-    })
-    return String(event.id)
-}
 
 test.use({ timezoneId: SEED_ZONE })
 

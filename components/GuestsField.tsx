@@ -1,55 +1,38 @@
-import { newId } from '@ferrobase/client'
 import { ContactSuggestions } from '@tinycld/core/client/components/ContactSuggestions'
 import { usePersons } from '@tinycld/core/client/lib/use-persons'
 import { Button, ButtonText } from '@tinycld/core/client/ui/button'
-import { TextInput, useForm, useWatch, zodResolver } from '@tinycld/core/client/ui/form'
+import { TextInput } from '@tinycld/core/client/ui/form'
 import { View } from 'react-native'
-import type { GuestDraft } from '../lib/event-schema'
-import { addGuestSchema, type Suggestion, suggestionsOf } from '../lib/guests'
-import { GuestRows, type ShownGuest } from './GuestRows'
+import type { GuestEntry } from '../hooks/use-guest-entry'
+import { type Suggestion, suggestionsOf } from '../lib/guests'
+import { GuestRows } from './GuestRows'
 
 interface GuestsFieldProps {
-    stored: ShownGuest[]
-    added: GuestDraft[]
-    removed: string[]
-    onAdd: (guest: GuestDraft) => void
+    entry: GuestEntry
+    added: { id: string }[]
     onRemoveAdded: (id: string) => void
     onRemoveStored: (id: string) => void
 }
 
 /** The guest list of the event form, with the field that adds to it. */
-export function GuestsField(props: GuestsFieldProps) {
-    const { stored, added, removed, onAdd, onRemoveAdded, onRemoveStored } = props
-    const shown: ShownGuest[] = [...stored.filter(g => !removed.includes(g.id)), ...added]
-    const taken = shown.map(guest => guest.email)
-    const remove = (id: string) =>
-        added.some(guest => guest.id === id) ? onRemoveAdded(id) : onRemoveStored(id)
+export function GuestsField({ entry, added, onRemoveAdded, onRemoveStored }: GuestsFieldProps) {
+    // A guest of the form that is stored already is in both lists, and its row is the stored one
+    const remove = (id: string) => {
+        if (added.some(guest => guest.id === id)) onRemoveAdded(id)
+        if (entry.isStored(id)) onRemoveStored(id)
+    }
 
     return (
         <View className="gap-2">
-            <AddGuest taken={taken} onAdd={onAdd} />
-            <GuestRows guests={shown} onRemove={remove} />
+            <AddGuest entry={entry} />
+            <GuestRows guests={entry.shown} onRemove={remove} />
         </View>
     )
 }
 
-function AddGuest({ taken, onAdd }: { taken: string[]; onAdd: (guest: GuestDraft) => void }) {
-    const { control, handleSubmit, reset } = useForm({
-        resolver: zodResolver(addGuestSchema(taken)),
-        defaultValues: { email: '' },
-        // A name is typed here to find a person, so only a submit judges the text. `handleSubmit` marks the form as
-        // submitted after its callback, so the `reset` there does not stop the check of each key
-        reValidateMode: 'onSubmit',
-    })
-    const text = useWatch({ control, name: 'email' })
+function AddGuest({ entry }: { entry: GuestEntry }) {
+    const { control, text, taken, add, submit } = entry
     const { persons } = usePersons({ isEnabled: text.trim() !== '' })
-
-    const add = (guest: Omit<GuestDraft, 'id'>) => {
-        onAdd({ id: newId(), ...guest })
-        reset({ email: '' })
-    }
-    // A typed address sends no account, also when it is one of a person: the server links a verified address
-    const submit = handleSubmit(({ email }) => add({ email, name: '', user: null }))
 
     return (
         <View>

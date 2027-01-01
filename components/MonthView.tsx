@@ -5,7 +5,7 @@ import type { PressItem } from '../hooks/use-calendar-view'
 import { calendarColors } from '../lib/calendar-color'
 import type { GridItem } from '../lib/grid-items'
 import { layoutMonthEvents, type MonthCellLayout, type MonthEventLayout } from '../lib/layout'
-import { shortDayName, shortTimeOf, timeOf } from '../lib/view-dates'
+import { longDayOf, shortDayName, shortTimeOf, timeOf } from '../lib/view-dates'
 import { EventButton } from './EventButton'
 
 const MOST_ROWS = 3
@@ -182,7 +182,7 @@ function DayCell({ cell, single, overflow, onPress, onDay }: DayCellProps) {
         >
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Open ${toDateString(date)}`}
+                accessibilityLabel={longDayOf(date)}
                 className="absolute inset-0 items-end p-0.5"
                 onPress={() => onDay(date)}
             >

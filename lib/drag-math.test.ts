@@ -6,6 +6,7 @@ vi.stubEnv('TZ', 'America/New_York')
 afterAll(() => vi.unstubAllEnvs())
 
 const at = (hour: number, minute = 0, day = 14) => new Date(2027, 5, day, hour, minute)
+const at2 = (day: number, hour: number, minute: number) => new Date(2027, 10, day, hour, minute)
 
 describe('pxToSnappedMinutes', () => {
     it('snaps to a quarter of an hour, at 60 px for an hour', () => {
@@ -23,6 +24,56 @@ describe('pxToDayDelta', () => {
         expect(pxToDayDelta(40, 100)).toBe(0)
         expect(pxToDayDelta(-160, 100)).toBe(-2)
         expect(pxToDayDelta(150, 0)).toBe(0)
+    })
+})
+
+// 7 November 2027 in New York: 01:00 to 02:00 comes two times, first with UTC-4 and then with UTC-5
+const first = (hour: number, minute = 0) => new Date(Date.UTC(2027, 10, 7, hour + 4, minute))
+const second = (hour: number, minute = 0) => new Date(Date.UTC(2027, 10, 7, hour + 5, minute))
+// 14 March 2027: 02:00 to 03:00 is not there
+const spring = (utcHour: number, minute = 0) => new Date(Date.UTC(2027, 2, 14, utcHour, minute))
+
+describe('the hour that comes two times', () => {
+    const event = { start: second(1, 10), end: second(1, 40), hourHeight: 60 }
+
+    it('changes nothing when a drag snaps to 0', () => {
+        expect(moveEvent({ ...event, deltaPxY: 5 })).toEqual({
+            start: event.start,
+            end: event.end,
+        })
+        expect(resizeEnd({ ...event, deltaPx: -5 })).toEqual(event.end)
+    })
+
+    it('keeps an end that a short event has, when a drag of the edge snaps to 0', () => {
+        const short = { start: at(9), end: at(9, 5), hourHeight: 60 }
+        expect(resizeEnd({ ...short, deltaPx: 3 })).toEqual(short.end)
+    })
+
+    it('moves the start and the end in that hour', () => {
+        expect(moveEvent({ ...event, deltaPxY: 15 })).toEqual({
+            start: second(1, 25),
+            end: second(1, 55),
+        })
+        expect(resizeEnd({ ...event, deltaPx: 15 })).toEqual(second(1, 55))
+        const early = { start: first(1, 10), end: first(1, 40), hourHeight: 60 }
+        expect(moveEvent({ ...early, deltaPxY: 15 }).start).toEqual(first(1, 25))
+    })
+
+    it('keeps the local time of a drag over the change', () => {
+        const before = { start: first(0, 30), end: first(0, 45), hourHeight: 60 }
+        expect(moveEvent({ ...before, deltaPxY: 120 }).start).toEqual(second(2, 30))
+        const after = { start: second(3), end: second(4), hourHeight: 60 }
+        expect(moveEvent({ ...after, deltaPxY: -150 }).start).toEqual(first(0, 30))
+    })
+
+    it('moves a day from it to the same local time', () => {
+        expect(moveEvent({ ...event, deltaPxY: 0, deltaDays: 1 }).start).toEqual(at2(8, 1, 10))
+    })
+
+    it('moves out of the hour before the one that is not there', () => {
+        // 01:30 EST and one hour down: 02:30 is not there, so 03:30 EDT
+        const before = { start: spring(6, 30), end: spring(6, 45), hourHeight: 60 }
+        expect(moveEvent({ ...before, deltaPxY: 60 }).start).toEqual(spring(7, 30))
     })
 })
 

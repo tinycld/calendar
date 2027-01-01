@@ -1,14 +1,16 @@
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { Button } from '@tinycld/core/client/ui/button'
+import { LayerScope } from '@tinycld/core/client/ui/overlay'
 import { Popover, usePopoverContext } from '@tinycld/core/client/ui/popover'
 import { Clock, MapPin, X } from 'lucide-react-native'
+import type { ReactNode } from 'react'
 import { Text, useWindowDimensions, View } from 'react-native'
 import { useCalendars } from '../hooks/use-calendars'
 import { useEventDetail } from '../hooks/use-event-detail'
 import { calendarColors } from '../lib/calendar-color'
 import { intlClock } from '../lib/intl-clock'
 import { describeRule } from '../lib/recurrence-text'
-import { longDayOf, timeOf } from '../lib/view-dates'
+import { whenOf } from '../lib/view-dates'
 import { INVITATION_COLOR } from '../shared/colors'
 import { zoneFor } from '../shared/zone-clock'
 import { EventButtons, EventGuests } from './EventActions'
@@ -38,9 +40,21 @@ export function EventDetailPopover() {
             label={detail.event?.title || 'Event'}
             testID="event-detail-popover"
         >
-            <Body event={detail.event} times={detail.times} />
+            <Keys>
+                <Body event={detail.event} times={detail.times} />
+            </Keys>
         </Popover>
     )
+}
+
+/**
+ * The `modal` scope of the shortcuts, for the keys of the event: they act, and those of the grid behind do not. The
+ * sheet of a phone has its own, and a second one inside it would be below it, so its keys would be muted.
+ */
+function Keys({ children }: { children: ReactNode }) {
+    const { close, isSheet } = usePopoverContext()
+    if (isSheet) return children
+    return <LayerScope onEscape={close}>{children}</LayerScope>
 }
 
 function Body({ event, times }: Pick<Detail, 'event' | 'times'>) {
@@ -52,9 +66,7 @@ function Body({ event, times }: Pick<Detail, 'event' | 'times'>) {
     const calendar = calendars.byId.get(event.calendar)
     const invited = calendars.isReady ? 'Invitations' : ''
     const colors = calendarColors(calendar ? calendar.color : INVITATION_COLOR)
-    const when = event.all_day
-        ? longDayOf(times.start)
-        : `${longDayOf(times.start)}\n${timeOf(times.start)} – ${timeOf(times.end)}`
+    const when = whenOf(times, event.all_day)
     const repeats = event.recurrence
         ? describeRule(event.recurrence, {
               start: event.start,

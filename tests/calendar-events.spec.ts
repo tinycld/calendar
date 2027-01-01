@@ -4,6 +4,7 @@ import {
     holdWrites,
     loginAs,
     navigateToPackage,
+    setPackageAccess,
     signInAsCollaborator,
     TEST_USER_EMAIL,
     TEST_USER_PASSWORD,
@@ -264,6 +265,29 @@ test('an event that is deleted while its form is open says so', async ({
     await expect(dateLabel(page)).toBeVisible()
 })
 
+test('a form keeps the typed text when the right to write ends, and says why', async ({
+    page,
+    seedClock,
+    server,
+    newMember,
+}) => {
+    // A new member of this test only, so the server of the worker will do
+    const { id, email, password } = await newMember('member')
+    await loginAs(page, email, password)
+    await navigateToPackage(page, 'calendar')
+    await showView(page, 'Day')
+    await makeEvent(page, { title: 'Mine', day: seedDay(seedClock) })
+    await openEvent(page, 'Mine')
+    await popover(page).getByRole('button', { name: 'Edit event', exact: true }).click()
+    await field(page, 'Title').fill('Typed and kept')
+
+    await setPackageAccess(server, id, 'calendar', 'readonly')
+
+    await expect(page.getByText('You can view this event but not change it')).toBeVisible()
+    await expect(field(page, 'Title')).toHaveValue('Typed and kept')
+    await expect(button(page, 'Save')).toBeDisabled()
+})
+
 test('leaving a changed form asks first', async ({ page }) => {
     await openCalendar(page)
     await newEvent(page)
@@ -299,7 +323,7 @@ test('a press on a slot opens quick create, and More options keeps the title', a
 
     await column.click({ position: { x: 40, y: 4 * 60 + 40 } })
     await field(page, 'Title').fill('Carried over')
-    await quick.getByRole('button', { name: 'More options', exact: true }).click()
+    await field(page, 'Title').press('ControlOrMeta+Shift+Enter')
     await expect(heading(page, 'New Event')).toBeVisible()
     await expect(field(page, 'Title')).toHaveValue('Carried over')
     await expect(field(page, 'Start time')).toHaveValue('04:30')
