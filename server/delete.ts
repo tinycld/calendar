@@ -7,6 +7,7 @@ import { auditEvent } from '@tinycld/core/server/audit'
 import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
 import { z } from 'zod'
 import { fields } from './ferrobase-fields.ts'
+import { tellDeleteStopped } from './notify.ts'
 
 const CALENDARS = 'calendar/calendars'
 const EVENTS = 'calendar/events'
@@ -33,19 +34,21 @@ export type Deletion = z.infer<typeof payloadOf>
 
 export const deleteKey = (calendarId: string) => `${DELETE_JOB}:${calendarId}`
 
-/** Frees a calendar of which the delete does not go on: it takes events again, and the owner can delete it again. */
-const release = (tx: Tx, id: string) =>
-    tx.update(CALENDARS, id, { is_deleting: false }, { record: false })
+/**
+ * Frees a calendar of which the delete does not go on: it takes events again, and the owner can delete it again. The
+ * person who asked for the delete hears of it.
+ */
+async function release(tx: Tx, { calendar: id, user }: Deletion, jobId: string) {
+    await tx.update(CALENDARS, id, { is_deleting: false }, { record: false })
+    await tellDeleteStopped(tx, id, user, jobId)
+}
 
 /**
  * One transaction: a part of the events, or the calendar when no event is left. Each write has the rules of the person who
  * asked for the delete. True when nothing is left to do.
  */
-async function deletePart(
-    tx: Tx,
-    { calendar: id, user: userId, via }: Deletion,
-    jobId: string
-): Promise<boolean> {
+async function deletePart(tx: Tx, deletion: Deletion, jobId: string): Promise<boolean> {
+    const { calendar: id, user: userId, via } = deletion
     const calendar = await tx.get(CALENDARS, id, { fields: ['owner', 'is_deleting'] })
     if (calendar === null) return true
     if (!calendar.is_deleting) {
@@ -58,7 +61,7 @@ async function deletePart(
         log.warn('calendar.delete', 'the person lost the right to delete the calendar', {
             calendar: id,
         })
-        await release(tx, id)
+        await release(tx, deletion, jobId)
         return true
     }
     const user = tx.as({ id: userId, role: account.role })
@@ -117,7 +120,7 @@ jobs.define<Deletion>(
             if (job.attempt >= ATTEMPTS) {
                 await db.transaction(async tx => {
                     const found = await tx.get(CALENDARS, deletion.calendar, { fields: ['owner'] })
-                    if (found !== null) await release(tx, deletion.calendar)
+                    if (found !== null) await release(tx, deletion, job.id)
                 })
             }
             throw error

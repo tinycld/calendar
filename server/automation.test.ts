@@ -410,6 +410,8 @@ describe('the action that makes an event', () => {
         await add({ is_deleting: true }, 'manager')
         const second = await add({ sort: 3 })
         const first = await add({ sort: 2 })
+        // One with no place comes after those that the person put in an order
+        const unplaced = await add({})
         const shared = await add({}, 'editor')
         await server.records.delete(CALENDARS, personal.id)
 
@@ -429,6 +431,9 @@ describe('the action that makes an event', () => {
         expect(await madeIn(member, second.id)).toHaveLength(1)
         await server.records.delete(CALENDARS, second.id)
         await run()
+        expect(await madeIn(member, unplaced.id)).toHaveLength(1)
+        await server.records.delete(CALENDARS, unplaced.id)
+        await run()
         expect(await madeIn(member, shared.id)).toMatchObject([{ created_by: member.id }])
         await server.records.delete(CALENDARS, shared.id)
         await run()
@@ -438,7 +443,7 @@ describe('the action that makes an event', () => {
             message: 'You have no calendar that you can write to.',
         }
         const results = await resultOf(member, rule)
-        expect(results).toHaveLength(4)
+        expect(results).toHaveLength(5)
         expect(results).toContainEqual(expect.objectContaining(skipped))
     })
 

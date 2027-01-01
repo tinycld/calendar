@@ -8,8 +8,9 @@ import { Button } from '@tinycld/core/client/ui/button'
 import { ConfirmDialog } from '@tinycld/core/client/ui/ConfirmDialog'
 import { ShortcutButton } from '@tinycld/core/client/ui/shortcut-button'
 import { ArrowLeft } from 'lucide-react-native'
-import { type ReactNode, useEffect, useMemo, useRef } from 'react'
+import { type ReactNode, useMemo } from 'react'
 import { Text, View } from 'react-native'
+import { GoBack } from './GoBack'
 
 interface FormPageProps {
     title: 'New Event' | 'Edit Event'
@@ -98,18 +99,4 @@ function Problem({ message }: { message: string | undefined }) {
             {message}
         </Text>
     )
-}
-
-/**
- * Goes back one time, after the render that turned the leave question off: a move from the answer of the save would
- * still meet the question.
- */
-function GoBack({ isVisible, onBack }: { isVisible: boolean; onBack: () => void }) {
-    const hasGone = useRef(false)
-    useEffect(() => {
-        if (!isVisible || hasGone.current) return
-        hasGone.current = true
-        onBack()
-    }, [isVisible, onBack])
-    return null
 }

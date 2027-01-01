@@ -15,6 +15,13 @@ the role you give them.
 A calendar can have more than one owner. To make someone else an owner, open
 the calendar's member list and change their role to **Owner**.
 
+## When a delete does not complete
+
+The delete of a calendar with many events takes some time. If it cannot
+complete, you get a notification. The calendar stays, but some of its events
+can be gone. Delete the calendar again. If you cannot, ask an
+administrator.
+
 ## Leaving a calendar you own alone
 
 If you are the only owner of a calendar and nobody else is a member, you can

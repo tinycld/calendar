@@ -12,12 +12,13 @@ import { ScheduleView } from './ScheduleView'
 export function CalendarViews() {
     const view = useCalendarView()
     const grid = useGridItems(view.range)
-    const { isMissing } = useEventDetail()
+    const { isMissing, isFailed: isLinkFailed } = useEventDetail()
     const openItem = useOpenItem()
 
     return (
         <View className="flex-1">
             <Message isVisible={isMissing} text="This event is not there, or you cannot open it." />
+            <Message isVisible={isLinkFailed} text="The event of this link did not load." />
             <Message isVisible={grid.isCalendarsFailed} text="The calendars did not load." />
             <Message isVisible={grid.isInvitationsFailed} text="The invitations did not load." />
             <Message isVisible={grid.isTooMany} text="Too many events to show. Hide a calendar." />
@@ -37,7 +38,7 @@ function Shown({
     openItem: ReturnType<typeof useOpenItem>
 }) {
     const { items, isLoading } = grid
-    if (isLoading && items.length === 0) return <LoadingState />
+    if (view.isDayPending || (isLoading && items.length === 0)) return <LoadingState />
     if (view.viewMode === 'month') {
         return (
             <MonthView

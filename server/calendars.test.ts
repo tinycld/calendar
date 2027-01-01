@@ -657,3 +657,72 @@ describe('the function that deletes', () => {
         expect(await calendarRow(calendar)).not.toBeNull()
     })
 })
+
+describe('a delete that does not complete', () => {
+    const storedNotices = (user: { id: string }) =>
+        withDatabase(database =>
+            database
+                .prepare('SELECT * FROM core_notifications WHERE user = ? AND type = ?')
+                .all(user.id, 'calendar_delete_stopped')
+        )
+
+    /** After each job, also the later attempts of one that failed. */
+    const noticesOf = async (user: { id: string }) => {
+        await settleJobs(server, { expected: () => true })
+        return storedNotices(user)
+    }
+
+    /** A delete of which the first part is done, and the next one fails until `goOn`. */
+    async function stoppedDelete(owner: SignedInClient, name: string) {
+        const calendar = await newCalendar(owner, { name })
+        stopAt(lastById(await fill(owner, calendar, 250)))
+        await deleteCalendar(owner, calendar)
+        await server.jobs.idle()
+        return calendar
+    }
+
+    test('the last attempt frees the calendar and tells the person one time', async () => {
+        const owner = await newUser()
+        const calendar = await stoppedDelete(owner, 'Old plans')
+        // The job waits for its next attempt
+        expect(storedNotices(owner)).toEqual([])
+        await server.jobs.drain({ withinMs: 3_600_000 })
+        expect(await calendarRow(calendar)).toMatchObject({ is_deleting: false })
+        expect(await noticesOf(owner)).toEqual([
+            expect.objectContaining({
+                title: 'Calendar not deleted: Old plans',
+                body: 'The delete did not complete. Some events can be gone. Try again, or ask an administrator.',
+                path: '/a/calendar',
+                record_collection: CALENDARS,
+                record_id: calendar.id,
+            }),
+        ])
+    })
+
+    test('a person who lost the right to delete is told', async () => {
+        const owner = await newUser()
+        const calendar = await stoppedDelete(owner, 'Kept')
+        await setAccess(owner, 'readonly')
+        goOn()
+        expect(await noticesOf(owner)).toHaveLength(1)
+        expect(await calendarRow(calendar)).toMatchObject({ is_deleting: false })
+    })
+
+    test('a person with no access to the package hears nothing', async () => {
+        const owner = await newUser()
+        const calendar = await stoppedDelete(owner, 'Hidden')
+        await setAccess(owner, 'none')
+        goOn()
+        expect(await noticesOf(owner)).toEqual([])
+        expect(await calendarRow(calendar)).toMatchObject({ is_deleting: false })
+    })
+
+    test('a delete that completes tells nobody', async () => {
+        const owner = await newUser()
+        const calendar = await newCalendar(owner)
+        await fill(owner, calendar, LARGE)
+        await deleteCalendar(owner, calendar)
+        expect(await noticesOf(owner)).toEqual([])
+        expect(await calendarRow(calendar)).toBeNull()
+    })
+})
