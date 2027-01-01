@@ -22,6 +22,7 @@ import {
     MEMBERS,
     memberOf,
     type Role,
+    stored,
 } from '../tests/server-helpers'
 
 const LEAVER = 'Lee Leaver'
@@ -102,6 +103,27 @@ async function selfDelete(who: SignedInClient) {
     const body = await answer.json()
     await settleJobs(server)
     return { status: answer.status, body }
+}
+
+const setAccess = (user: { id: string }, access: 'readonly' | 'none') =>
+    insert(admin, 'core/org_pkg_access', { id: newId(), user: user.id, pkg: 'calendar', access })
+
+/** `reader` reads the private event, `viewer` reads only its busy copy, and `outsiders` read nothing of it. */
+async function expectPrivate(
+    event: { id: string },
+    {
+        reader,
+        viewer,
+        outsiders,
+    }: { reader: SignedInClient; viewer: SignedInClient; outsiders: SignedInClient[] }
+) {
+    expect(await stored(reader, EVENTS, event.id)).toMatchObject({ title: 'Plan' })
+    const seen = await rows(viewer, EVENTS)
+    expect(seen).toEqual([expect.objectContaining({ title: 'Busy', busy_for: event.id })])
+    for (const outsider of outsiders) {
+        const found = await rows(outsider, EVENTS)
+        expect(found.filter(row => row.id === event.id || row.busy_for === event.id)).toEqual([])
+    }
 }
 
 const isGone = async (who: SignedInClient) =>
@@ -275,6 +297,51 @@ describe('a removal with no new owner', () => {
         await join(who, calendar, guest, 'manager')
         expect((await selfDelete(who)).status).toBe(200)
         expect(await row(calendar)).toMatchObject({ owner: guest.id })
+    })
+
+    test('a manager with full access is before an older manager without it', async () => {
+        const { who, calendar } = await leaver()
+        const older = await newUser()
+        const full = await newUser()
+        await join(who, calendar, older, 'manager')
+        await join(who, calendar, full, 'manager')
+        await setAccess(older, 'readonly')
+        expect((await selfDelete(who)).status).toBe(200)
+        expect(await row(calendar)).toMatchObject({ owner: full.id })
+    })
+
+    test('a manager without full access is better than a refusal', async () => {
+        const { who, calendar } = await leaver()
+        const manager = await newUser()
+        await join(who, calendar, manager, 'manager')
+        await setAccess(manager, 'none')
+        expect((await selfDelete(who)).status).toBe(200)
+        expect(await row(calendar)).toMatchObject({ owner: manager.id })
+    })
+
+    test('a private event after a self-delete: the new owner reads it, a viewer reads Busy', async () => {
+        const { who, calendar, event } = await leaver()
+        const manager = await newUser()
+        const viewer = await newUser()
+        await join(who, calendar, manager, 'manager')
+        await join(who, calendar, viewer, 'viewer')
+        await update(who, EVENTS, event.id, { visibility: 'private' })
+        expect((await selfDelete(who)).status).toBe(200)
+        expect(await row(calendar)).toMatchObject({ owner: manager.id })
+        await expectPrivate(event, { reader: manager, viewer, outsiders: [admin] })
+    })
+
+    test('a private event after a removal with a new owner: a viewer who gets it reads it', async () => {
+        const { who, calendar, event } = await leaver()
+        const heir = await newUser()
+        const viewer = await newUser()
+        await join(who, calendar, heir, 'viewer')
+        await join(who, calendar, viewer, 'viewer')
+        await update(who, EVENTS, event.id, { visibility: 'private' })
+        expect(await ids(heir, EVENTS)).not.toContain(event.id)
+        expect((await removeUser(who, heir)).status).toBe(200)
+        expect(await row(calendar)).toMatchObject({ owner: heir.id })
+        await expectPrivate(event, { reader: heir, viewer, outsiders: [admin] })
     })
 
     test('a disabled manager does not count', async () => {
