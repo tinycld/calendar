@@ -9,7 +9,7 @@ import {
     testClients,
     update,
 } from '@tinycld/core/server-test-helpers'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest'
 import { MOST_EVENTS_IN_A_WRITE } from '../shared/write-limits'
 import { type ServerWithDatabase, startWithDatabase } from '../tests/server-database'
 import {
@@ -493,7 +493,7 @@ describe('a due reminder', () => {
     })
 })
 
-test('300 due reminders need two runs', async () => {
+test('300 due reminders go out one time each, at most 200 in a run', async () => {
     const owner = await clients.signIn('member')
     const calendar = await insert(owner, CALENDARS, calendarOf(owner))
     const events = Array.from({ length: 300 }, () => soon(calendar))
@@ -511,20 +511,48 @@ test('300 due reminders need two runs', async () => {
             .prepare(`UPDATE calendar_event_reminders SET at = ? WHERE ${mine}`)
             .run(at, calendar.id)
     )
-    // `_jobs` drops a job that ends, so a trigger counts the ones that come
+    // `_jobs` drops a job that ends, so a trigger counts the ones that come. A run marks `tried` on each row that it
+    // takes, and starts the next run after its last row: so the count of the runs at a mark is the run of the row
     withDatabase(database =>
         database.exec(`
             CREATE TABLE test_runs (name TEXT);
             CREATE TRIGGER test_runs AFTER INSERT ON _jobs WHEN new.name = '${JOB}'
             BEGIN INSERT INTO test_runs VALUES (new.name); END;
+            CREATE TABLE test_tries (run INTEGER, event TEXT);
+            CREATE TRIGGER test_tries AFTER UPDATE OF tried ON calendar_event_reminders WHEN new.tried IS NOT NULL
+            BEGIN INSERT INTO test_tries SELECT count(*), new.event FROM test_runs; END;
         `)
     )
-    await runJob()
-    const runs = withDatabase(database =>
-        database.prepare('SELECT count(*) AS rows FROM test_runs').get()
+    onTestFinished(() =>
+        withDatabase(database =>
+            database.exec(
+                'DROP TRIGGER test_runs; DROP TRIGGER test_tries; DROP TABLE test_runs; DROP TABLE test_tries'
+            )
+        )
     )
-    // One run takes at most 200 rows, and starts the next one
-    expect(Number(runs?.rows)).toBe(2)
+    await runJob()
+    const perRun = withDatabase(database =>
+        database
+            .prepare('SELECT count(*) AS rows FROM test_tries GROUP BY run')
+            .all()
+            .map(found => Number(found.rows))
+    )
+    // A run takes at most 200 rows, also less when its time ends, and then starts the next one
+    expect(perRun.length).toBeGreaterThanOrEqual(2)
+    expect(Math.max(...perRun)).toBeLessThanOrEqual(200)
+    expect(perRun.reduce((sum, rows) => sum + rows, 0)).toBe(300)
+    const tried = withDatabase(database =>
+        database.prepare('SELECT count(DISTINCT event) AS rows FROM test_tries').get()
+    )
+    expect(Number(tried?.rows)).toBe(300)
+    const told = withDatabase(database =>
+        database
+            .prepare(
+                'SELECT count(DISTINCT record_id) AS rows FROM core_notifications WHERE user = ? AND type = ?'
+            )
+            .get(owner.id, 'calendar_reminder')
+    )
+    expect(Number(told?.rows)).toBe(300)
     const left = withDatabase(database =>
         database
             .prepare(`SELECT count(*) AS rows FROM calendar_event_reminders WHERE ${mine}`)
