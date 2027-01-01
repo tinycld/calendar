@@ -3,10 +3,12 @@ import { handleMutationErrorsWithForm } from '@tinycld/core/client/lib/errors'
 import { atomic, useMutation } from '@tinycld/core/client/lib/mutations'
 import { saveNewRecord, useNewRecordId } from '@tinycld/core/client/lib/new-record'
 import { useForm, zodResolver } from '@tinycld/core/client/ui/form'
+import { useState } from 'react'
 import { deviceZone } from '../lib/device-zone'
 import { columnsOf, newValues, storedTimes } from '../lib/event-form-seed'
 import { type EventFormValues, eventSchema } from '../lib/event-schema'
-import { writeTimeoutError } from '../lib/write-timeout'
+import { writeError } from '../lib/write-error'
+import { EVENT_ACTIONS, writeTimeoutError } from '../lib/write-timeout'
 import schema from '../schema'
 
 /** The state of a form that makes an event: the full form, and quick create. */
@@ -24,10 +26,16 @@ export function useNewEvent({
     const events = usePackage('calendar').collection(schema.events)
     const guests = usePackage('calendar').collection(schema.guests)
     const record = useNewRecordId()
+    // A form can open before the user has a calendar to write in, and `defaultValues` is read one time. `values` gives
+    // the form the calendar that comes later, and keeps what the user typed
+    const [hadCalendar] = useState(calendar !== '')
+    const defaults = newValues({ calendar, start, title })
     const form = useForm<EventFormValues>({
         mode: 'onChange',
         resolver: zodResolver(eventSchema),
-        defaultValues: newValues({ calendar, start, title }),
+        defaultValues: defaults,
+        values: hadCalendar || !calendar ? undefined : defaults,
+        resetOptions: { keepDirtyValues: true },
     })
 
     const showError = handleMutationErrorsWithForm({
@@ -82,7 +90,12 @@ export function useNewEvent({
             })
         },
         onError: (error, values) =>
-            showError(writeTimeoutError(error, 'create', values.added.length)),
+            showError(
+                writeError(
+                    writeTimeoutError(error, 'create', values.added.length),
+                    EVENT_ACTIONS.create
+                )
+            ),
     })
 
     // Also after the success, until the form is gone: a second press would make a second event

@@ -1,5 +1,6 @@
 import { usePackage } from '@ferrobase/client/react'
-import { useRecord } from '@tinycld/core/client/lib/use-record'
+import { eq } from '@tanstack/db'
+import { useLiveQuery } from '@tanstack/react-db'
 import { useUrl } from '@tinycld/core/client/lib/use-url'
 import { openView } from '../lib/calendar-href'
 import { allDayTimes } from '../lib/grid-items'
@@ -7,6 +8,7 @@ import schema from '../schema'
 import { parseEventId } from '../shared/recurrence'
 import { useCalendarUIStore } from '../stores/calendar-ui-store'
 import { type LinkParams, useCalendarView } from './use-calendar-view'
+import { useIsLate } from './use-is-late'
 
 /**
  * The event of the popover: the one that the user pressed, else the one that the address names. A link of a
@@ -22,7 +24,21 @@ export function useEventDetail() {
     const pressed = popover.type === 'event' ? popover : undefined
     const linkedId = linked ? parseEventId(linked).baseId : ''
     const id = pressed?.eventId ?? linkedId
-    const { record, isLoading } = useRecord(events, id)
+    // Not `useRecord`, which does not tell a failed load from a row that is not there
+    const { data, isLoading, isLoadingError, isCrashed } = useLiveQuery({
+        queryKey: ['event-detail', id],
+        query: q =>
+            id
+                ? q
+                      .from({ event: events })
+                      .where(({ event }) => eq(event.id, id))
+                      .findOne()
+                : null,
+    })
+    const record = id ? data : undefined
+    const isAsked = !pressed && linkedId !== ''
+    const isLate = useIsLate(linkedId, isAsked && isLoading)
+    const isFailed = isLoadingError || isCrashed || (isLate && isLoading)
 
     const timesOfLink = () => {
         if (!record) return null
@@ -42,7 +58,8 @@ export function useEventDetail() {
         event: record,
         times: pressed ?? timesOfLink(),
         anchor: pressed?.anchor,
-        isMissing: !pressed && linkedId !== '' && !isLoading && !record,
+        isMissing: isAsked && !isLoading && !isFailed && !record,
+        isFailed: isAsked && isFailed && !record,
         close,
     }
 }

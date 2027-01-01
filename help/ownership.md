@@ -9,6 +9,8 @@ order: 10
 
 In the sidebar, open the menu beside the calendar, then choose **Settings & sharing**.
 
+The page shows the controls that you can use. To change, share, give, leave or delete a calendar, you need full access to Calendar.
+
 ## Owner and roles
 
 Each calendar has one **owner**. The other persons with access are members, and each member has one role:
@@ -23,16 +25,24 @@ A viewer who made a private event, or who is a guest of it, sees the event.
 
 You have a **personal calendar** from the start. You cannot delete it or give it away. A guest of the organization gets none.
 
+## To change a calendar
+
+The owner and the managers can change **Name**, **Description** and the color of the calendar. Then choose **Save**.
+
+A member can also choose **Your color**, which only that member sees.
+
 ## To share a calendar
 
 The owner and the managers can do this.
 
 1. Open the settings of the calendar.
-2. Choose **Add member**, or press `a`.
-3. Search for the person, and choose them.
-4. Choose a role, then choose **Add**.
+2. Below **People**, choose **Add member**, or press `a`.
+3. In **Search people**, type a name or an email address, then choose the person.
+4. In **Role**, choose a role, then choose **Add**.
 
-To change a role or to remove a person, open the menu beside the person. You cannot change your own role.
+Only an owner or an admin of the organization can add a guest of the organization. For other persons, the list shows no guests.
+
+To change a role or to remove a person, open the menu beside the person, then choose a role or **Remove from calendar**. You cannot change your own role.
 
 ## To give a calendar to another person
 
@@ -46,7 +56,7 @@ The person becomes the owner, and you become a manager. A guest of the organizat
 
 ## To leave a calendar
 
-Open its settings and choose **Leave this calendar**. You then do not see its events any more. The owner cannot leave: give the calendar away first.
+Open its settings and choose **Leave this calendar**, then choose **Leave**. You then do not see its events any more. The owner cannot leave: give the calendar away first.
 
 ## To delete a calendar
 
@@ -57,6 +67,13 @@ Only the owner can do this. **Delete removes the calendar and all its events. Yo
 3. Choose **Delete**.
 
 A large calendar takes some time. The page says that the calendar is being deleted, and it takes no new events.
+
+## When a delete does not complete
+
+The delete of a calendar with many events takes some time. If it cannot
+complete, you get a notification. The calendar stays, but some of its events
+can be gone. Delete the calendar again. If you cannot, ask an
+administrator.
 
 ## When a person is removed from the organization
 

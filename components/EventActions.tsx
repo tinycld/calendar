@@ -12,7 +12,7 @@ import { useCalendarRights } from '../hooks/use-calendar-rights'
 import { useEventGuests } from '../hooks/use-event-guests'
 import { openEditEvent } from '../lib/event-href'
 import { ANSWERS } from '../lib/guests'
-import { showWriteError } from '../lib/show-write-error'
+import { showFailure, showWriteError } from '../lib/show-write-error'
 import schema from '../schema'
 import { GuestRows } from './GuestRows'
 
@@ -116,6 +116,7 @@ function AnswerChoice({ guest }: { guest: { id: string; answer: string } }) {
                 draft.answer = answer
             })
         },
+        onError: showFailure('answer invitation', 'answer the invitation'),
     })
     const { mutate } = respond
     const shortcuts = useMemo<Shortcut[]>(

@@ -24,6 +24,25 @@ describe('the day of a link, west of UTC', () => {
         expect(focusDateOf(undefined, instant, false)).toEqual(at(3))
     })
 
+    // Only the event says if midnight UTC is a day of each zone or a time of the day before here
+    test('has no day for midnight UTC while the event loads', () => {
+        const instant = String(Date.UTC(2027, 0, 4))
+        expect(focusDateOf(undefined, instant, undefined, true)).toBeNull()
+    })
+
+    test('stays on today for midnight UTC when the event does not come', () => {
+        const instant = String(Date.UTC(2027, 0, 4))
+        const today = new Date()
+        today.setHours(0, 0, 0, 0)
+        expect(focusDateOf(undefined, instant, undefined, false)).toEqual(today)
+    })
+
+    // An all-day event is always at midnight UTC, so this one is a timed event
+    test('knows the day of another instant before the event is there', () => {
+        const instant = String(Date.UTC(2027, 0, 4, 3))
+        expect(focusDateOf(undefined, instant, undefined, true)).toEqual(at(3))
+    })
+
     test('the date of the address wins', () => {
         const instant = String(Date.UTC(2027, 0, 4))
         expect(focusDateOf('2027-01-09', instant, true)).toEqual(at(9))
