@@ -200,7 +200,8 @@ export function walk(
     event: SeriesEvent,
     range: TimeRange,
     clock: ZoneClock,
-    calendarZone?: string | null
+    calendarZone?: string | null,
+    most = MAX_INSTANCES
 ): { occurrences: Occurrence[]; steps: number } {
     const zone = event.all_day ? 'UTC' : zoneFor(clock, event.timezone, calendarZone)
     const anchor = anchorOf(clock.toWall(event.start, zone))
@@ -241,7 +242,7 @@ export function walk(
             const isOver =
                 count === rule.count ||
                 day > lastNear ||
-                occurrences.length === MAX_INSTANCES ||
+                occurrences.length >= most ||
                 (rule.until !== null && isAfterUntil(day, rule.until, series))
             if (isOver) return { occurrences, steps }
             count++

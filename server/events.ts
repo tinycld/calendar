@@ -1,6 +1,7 @@
 import { hooks, reject } from 'ferrobase:server'
+// By the package name: the app imports the files of `recurrence.ts` too
+import { recurrenceEnd } from '@tinycld/calendar/shared/recurrence-end'
 import { visibilityOfText } from '../shared/ics-class.ts'
-import { recurrenceEnd } from '../shared/recurrence-end.ts'
 
 // The UID of a busy copy. A writer with such a UID on another event could stop an event from becoming private, because a
 // UID is there one time in a calendar
