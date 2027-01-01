@@ -12,7 +12,7 @@ import { FormPage } from '../components/FormPage'
 import { GuestsField } from '../components/GuestsField'
 import { useCalendarRights } from '../hooks/use-calendar-rights'
 import { useEditEvent } from '../hooks/use-edit-event'
-import { useGuestEntry } from '../hooks/use-guest-entry'
+import { type GuestEntry, useGuestEntry } from '../hooks/use-guest-entry'
 import { useNewEvent } from '../hooks/use-new-event'
 import { deviceZone } from '../lib/device-zone'
 import { nextHalfHour } from '../lib/event-form-seed'
@@ -48,24 +48,16 @@ interface ContentProps {
 function Content({ id, rights, goBack }: ContentProps) {
     if (!rights.isReady) return <PageLoading />
     if (id !== 'new') return <EditPage id={id} rights={rights} goBack={goBack} />
-    const first = rights.writable[0]
-    if (!first) {
-        return (
-            <EmptyState
-                message="You cannot add an event to a calendar."
-                action={{ label: 'Back to calendar', onPress: goBack }}
-            />
-        )
-    }
-    return <NewPage calendar={first.id} rights={rights} goBack={goBack} />
+    return <NewPage rights={rights} goBack={goBack} />
 }
 
-function NewPage({ calendar, rights, goBack }: Omit<ContentProps, 'id'> & { calendar: string }) {
+function NewPage({ rights, goBack }: Omit<ContentProps, 'id'>) {
     // One time: a later quick create must not change the values of this form
     const [draft] = useState(() => useEventDraftStore.getState().draft)
     const [start] = useState(() => (draft ? new Date(draft.start) : nextHalfHour(new Date())))
+    const first = rights.writable[0]
     const event = useNewEvent({
-        calendar,
+        calendar: first?.id ?? '',
         start,
         title: draft?.title ?? '',
         onSaved: NOTHING,
@@ -80,9 +72,15 @@ function NewPage({ calendar, rights, goBack }: Omit<ContentProps, 'id'> & { cale
         onAdd: guest => added.onChange([...event.form.getValues('added'), guest]),
     })
     // The start is filled in: only what the user did is a change. A title of quick create is text of the user
-    const isDirty = formState.isDirty || Boolean(draft?.title) || guests.text.trim() !== ''
+    const isDirty = formState.isDirty || Boolean(draft?.title) || guests.isTyped
     const save = async () => {
         if ((await guests.take()) !== false) event.onSave()
+    }
+    const problem = first ? undefined : 'You cannot add an event to a calendar.'
+    // As on the page of a stored event: what the user typed stays, with the reason
+    if (problem && !isDirty) {
+        const back = { label: 'Back to calendar', onPress: goBack }
+        return <EmptyState message={problem} action={back} />
     }
 
     return (
@@ -93,6 +91,7 @@ function NewPage({ calendar, rights, goBack }: Omit<ContentProps, 'id'> & { cale
             isSaving={event.isSaving}
             isSaved={event.isSaved}
             isDirty={isDirty}
+            problem={problem}
             fields={
                 <EventForm
                     control={control}
@@ -117,12 +116,29 @@ function EditPage({ id, rights, goBack }: ContentProps) {
     const edit = useEditEvent(id, goBack)
     const { event } = edit
     const back = { label: 'Back to calendar', onPress: goBack }
+    // Here and not in the form: a text in the guest field is a change too, which must keep the form
+    const guests = useGuestEntry({
+        stored: edit.stored,
+        added: edit.guestChanges.added,
+        removed: edit.guestChanges.removed,
+        onAdd: edit.addGuest,
+    })
+    const isDirty = edit.isDirty || guests.isTyped
 
     if (edit.isLoading) return <PageLoading />
     const problem = problemOf(event, rights)
     // A form with changes stays, with the reason: the typed text must not go with the right
-    if (problem && !edit.isDirty) return <EmptyState message={problem} action={back} />
-    return <EditForm edit={edit} rights={rights} goBack={goBack} problem={problem} />
+    if (problem && !isDirty) return <EmptyState message={problem} action={back} />
+    return (
+        <EditForm
+            edit={edit}
+            guests={guests}
+            isDirty={isDirty}
+            rights={rights}
+            goBack={goBack}
+            problem={problem}
+        />
+    )
 }
 
 /** Why the user cannot save this event. `undefined` when they can. */
@@ -134,16 +150,15 @@ function problemOf(event: Edit['event'], rights: Rights) {
         : 'You can view this event but not change it'
 }
 
-type EditFormProps = Omit<ContentProps, 'id'> & { edit: Edit; problem: string | undefined }
+type EditFormProps = Omit<ContentProps, 'id'> & {
+    edit: Edit
+    guests: GuestEntry
+    isDirty: boolean
+    problem: string | undefined
+}
 
-function EditForm({ edit, rights, goBack, problem }: EditFormProps) {
+function EditForm({ edit, guests, isDirty, rights, goBack, problem }: EditFormProps) {
     const { control, formState } = edit.form
-    const guests = useGuestEntry({
-        stored: edit.stored,
-        added: edit.guestChanges.added,
-        removed: edit.guestChanges.removed,
-        onAdd: edit.addGuest,
-    })
     const save = async () => {
         const typed = await guests.take()
         if (typed !== false) edit.onSave(typed)
@@ -160,7 +175,7 @@ function EditForm({ edit, rights, goBack, problem }: EditFormProps) {
             problem={problem}
             isSaving={edit.isSaving}
             isSaved={edit.isSaved}
-            isDirty={edit.isDirty || guests.text.trim() !== ''}
+            isDirty={isDirty}
             fields={
                 <EventForm
                     control={control}

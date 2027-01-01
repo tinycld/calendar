@@ -100,11 +100,15 @@ function timeColumns(changes: Partial<EventFormValues>, values: EventFormValues)
     const startChanged = isNew || changes.startDate !== undefined || changes.startTime !== undefined
     const endChanged = isNew || changes.endDate !== undefined || changes.endTime !== undefined
     if (!startChanged && !endChanged) return {}
+    // The instants that the schema checked. One can move with the other side: at a change of the clocks, the later
+    // instant of an unchanged end is then the one after the new start
     const { start, ends } = storedTimes(values)
+    // No stored instant for an all-day event: its days say which side changed
+    const isMoved = (now: number, stored: number | null) => stored !== null && now !== stored
     return {
         ...(isNew && { all_day: values.all_day }),
-        ...(startChanged && { start }),
-        ...(endChanged && { ends }),
+        ...((startChanged || isMoved(start, values.storedStart)) && { start }),
+        ...((endChanged || isMoved(ends, values.storedEnds)) && { ends }),
     }
 }
 

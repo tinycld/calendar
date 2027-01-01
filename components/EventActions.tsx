@@ -12,6 +12,7 @@ import { useCalendarRights } from '../hooks/use-calendar-rights'
 import { useEventGuests } from '../hooks/use-event-guests'
 import { openEditEvent } from '../lib/event-href'
 import { ANSWERS } from '../lib/guests'
+import { showWriteError } from '../lib/show-write-error'
 import schema from '../schema'
 import { GuestRows } from './GuestRows'
 
@@ -25,10 +26,12 @@ export function EventButtons({ event, onClose }: EventActionsProps) {
     const events = usePackage('calendar').collection(schema.events)
     const rights = useCalendarRights()
     const [isAsking, setIsAsking] = useState(false)
+    const guestCount = useEventGuests(event.id).length
     const remove = useMutation({
         mutationFn: function* (id: string) {
             yield events.delete(id)
         },
+        onError: showWriteError('delete', guestCount),
     })
     if (event.is_busy_copy || !rights.writes(event.calendar)) return null
 

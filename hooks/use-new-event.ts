@@ -6,6 +6,7 @@ import { useForm, zodResolver } from '@tinycld/core/client/ui/form'
 import { deviceZone } from '../lib/device-zone'
 import { columnsOf, newValues, storedTimes } from '../lib/event-form-seed'
 import { type EventFormValues, eventSchema } from '../lib/event-schema'
+import { writeTimeoutError } from '../lib/write-timeout'
 import schema from '../schema'
 
 /** The state of a form that makes an event: the full form, and quick create. */
@@ -29,6 +30,13 @@ export function useNewEvent({
         defaultValues: newValues({ calendar, start, title }),
     })
 
+    const showError = handleMutationErrorsWithForm({
+        setError: form.setError,
+        getValues: form.getValues,
+        rootMessage: true,
+        operation: 'create event',
+        collection: 'calendar/events',
+    })
     const create = useMutation({
         mutationFn: async (values: EventFormValues) => {
             const columns = {
@@ -73,13 +81,8 @@ export function useNewEvent({
                     }),
             })
         },
-        onError: handleMutationErrorsWithForm({
-            setError: form.setError,
-            getValues: form.getValues,
-            rootMessage: true,
-            operation: 'create event',
-            collection: 'calendar/events',
-        }),
+        onError: (error, values) =>
+            showError(writeTimeoutError(error, 'create', values.added.length)),
     })
 
     // Also after the success, until the form is gone: a second press would make a second event

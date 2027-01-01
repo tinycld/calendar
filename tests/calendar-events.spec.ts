@@ -21,6 +21,7 @@ import {
     makeEvent,
     newEvent,
     openEvent,
+    resizeHandle,
     saveForm,
     showView,
 } from './form-helpers'
@@ -229,6 +230,29 @@ test('a second save after a lost answer makes no second event', async ({
     await expect(blocks(page, 'Only once')).toHaveCount(1)
 })
 
+test('a save that the server cannot finish in time says so, and keeps the form', async ({
+    page,
+    seedClock,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    const held = await holdWrites(page)
+    await openCalendar(page, { startAt: server.url })
+    await showView(page, 'Day')
+    await newEvent(page)
+    await field(page, 'Title').fill('Too large')
+    await fillTimes(page, seedDay(seedClock), '07:00', '08:00')
+    held.start()
+    await button(page, 'Save').click()
+    await held.refuse('hook_timeout')
+    held.stop()
+    await expect(
+        page.getByText('The server could not finish this in time. Try again. Nothing changed.')
+    ).toBeVisible()
+    await expect(field(page, 'Title')).toHaveValue('Too large')
+    await saveForm(page)
+})
+
 test('an event that is deleted while its form is open says so', async ({
     page,
     seedClock,
@@ -286,6 +310,62 @@ test('a form keeps the typed text when the right to write ends, and says why', a
     await expect(page.getByText('You can view this event but not change it')).toBeVisible()
     await expect(field(page, 'Title')).toHaveValue('Typed and kept')
     await expect(button(page, 'Save')).toBeDisabled()
+})
+
+test('a typed guest who is not added keeps the edit form when the right to write ends', async ({
+    page,
+    seedClock,
+    server,
+    newMember,
+}) => {
+    const { id, email, password } = await newMember('member')
+    await loginAs(page, email, password)
+    await navigateToPackage(page, 'calendar')
+    await showView(page, 'Day')
+    await makeEvent(page, { title: 'Mine', day: seedDay(seedClock) })
+    await openEvent(page, 'Mine')
+    await popover(page).getByRole('button', { name: 'Edit event', exact: true }).click()
+    await field(page, 'Add guests').fill('half@exam')
+
+    await setPackageAccess(server, id, 'calendar', 'readonly')
+
+    await expect(page.getByText('You can view this event but not change it')).toBeVisible()
+    await expect(field(page, 'Add guests')).toHaveValue('half@exam')
+})
+
+test('a new event keeps the typed text when the right to write ends', async ({
+    page,
+    server,
+    newMember,
+}) => {
+    const { id, email, password } = await newMember('member')
+    await loginAs(page, email, password)
+    await navigateToPackage(page, 'calendar')
+    await newEvent(page)
+    await field(page, 'Title').fill('Typed and kept')
+
+    await setPackageAccess(server, id, 'calendar', 'readonly')
+
+    await expect(page.getByText('You cannot add an event to a calendar.')).toBeVisible()
+    await expect(field(page, 'Title')).toHaveValue('Typed and kept')
+    await expect(button(page, 'Save')).toBeDisabled()
+})
+
+test('an event that ends at midnight has its lower edge in the day before', async ({
+    page,
+    seedClock,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    await openCalendar(page, { startAt: server.url })
+    await showView(page, 'Day')
+    await newEvent(page)
+    await field(page, 'Title').fill('Until midnight')
+    await fillTimes(page, seedDay(seedClock), '23:00', '00:00')
+    await field(page, 'End date').fill(seedDay(seedClock, 1))
+    await saveForm(page)
+
+    await expect(resizeHandle(page, 'Until midnight')).toHaveCount(1)
 })
 
 test('leaving a changed form asks first', async ({ page }) => {

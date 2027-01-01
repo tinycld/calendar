@@ -44,6 +44,8 @@ export function useGuestEntry({ stored, added, removed, onAdd }: GuestEntryArgs)
         shown,
         taken,
         add,
+        /** True while the field has a text: a change of the form that a leave or a lost right must not drop */
+        isTyped: text.trim() !== '',
         isStored: (id: string) => stored.some(guest => guest.id === id),
         submit: () => void submit(),
         /**
