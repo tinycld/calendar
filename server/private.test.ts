@@ -12,6 +12,7 @@ import {
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import schema from '../schema'
+import { MOST_PRIVATE_EVENTS_IN_A_WRITE } from '../shared/write-limits'
 import {
     CALENDARS,
     calendarOf,
@@ -322,15 +323,16 @@ describe('the busy copy', () => {
         expect(await ids(reader, GUESTS)).toEqual([])
     })
 
-    // 200 pass with the limit of 100 ms of CPU, but not with half of it, as on a slow server. So the test has 100
-    test('100 events in one write stay below the limit of the hook', async () => {
+    test('the most private events of one write stay below the limit of the hook', async () => {
         const { owner, calendar, join } = await team(clients)
         const viewer = await join('viewer')
-        const all = Array.from({ length: 100 }, () => eventIn(calendar, { visibility: 'private' }))
+        const all = Array.from({ length: MOST_PRIVATE_EVENTS_IN_A_WRITE }, () =>
+            eventIn(calendar, { visibility: 'private' })
+        )
         await owner.connection.write(
             all.map(row => ({ op: 'insert' as const, collection: EVENTS, row }))
         )
         const copies = (await rows(viewer, EVENTS)).filter(row => row.is_busy_copy === true)
-        expect(copies).toHaveLength(100)
+        expect(copies).toHaveLength(MOST_PRIVATE_EVENTS_IN_A_WRITE)
     })
 })

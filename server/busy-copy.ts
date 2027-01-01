@@ -30,9 +30,9 @@ const isPrivate = (row: { readonly visibility: string } | null) => row?.visibili
 const MOST_GUESTS = 10_000
 
 // One hook for all changes of a write, with one read and one write: it shares 100 ms with the audit log.
-// There is no cap of events in one write or of guests on one event, and no screen makes that many. Measured: a write
-// with 200 private events passes, and so does an event with 450 guests. A larger one can fail with `hook_timeout`, as a
-// whole, so nothing is left open (G199).
+// There is no cap of events in one write or of guests on one event, and no screen makes that many. The promise is
+// `MOST_PRIVATE_EVENTS_IN_A_WRITE` of `shared/write-limits.ts`, and an event with 150 guests, each measured with a
+// quarter of the limit. A much larger write can fail with `hook_timeout`, as a whole, so nothing is left open (G199).
 hooks.beforeCommit(EVENTS, async ({ changes, db }) => {
     // The writes of this hook are copies. A copy goes with its event by the cascade
     const real = changes.flatMap(({ id, record, old }) =>
