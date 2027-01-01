@@ -40,7 +40,11 @@ hooks.before('calendar/events', 'create', ({ record, authority, user }) => {
 })
 
 hooks.before('calendar/events', 'update', ({ record, old, authority }) => {
-    if (authority === 'user') refuseCopyUid(record.ical_uid)
+    if (authority === 'user') {
+        refuseCopyUid(record.ical_uid)
+        // The field rule of `created_by` permits `db.as(user)`, and no user changes the creator of an event
+        record.created_by = old.created_by
+    }
     if (!record.is_busy_copy) {
         refuseBadRange(record.start, record.ends)
         if (record.ics && record.ics !== old.ics) {

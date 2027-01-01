@@ -19,6 +19,7 @@ hooks.before('calendar/members', 'create', async ({ record, db }) => {
             field: 'user',
         })
     }
+    record.added_at = Date.now()
 })
 
 // The role needs no hook: a field rule in the schema keeps the own one
