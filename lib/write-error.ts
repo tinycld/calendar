@@ -19,6 +19,13 @@ const KEPT = new Set([
 const TEXTS: Record<string, (action: string) => string> = {
     rule_denied: action => `You cannot ${action}. Your rights may have changed. Nothing changed.`,
     not_found: action => `You cannot ${action}: it is not there any more. Nothing changed.`,
+    // A write that went out and got no answer has `unknown_outcome`, so these three wrote nothing
+    generation_changed: action =>
+        `The app changed on the server, so it could not ${action}. Nothing changed. Load the page again.`,
+    user_disabled: action =>
+        `This account is disabled, so you cannot ${action}. Nothing changed. Ask an administrator.`,
+    conflict: action =>
+        `Another change came first, so the server could not ${action}. Nothing changed. Look at what is there now, then try again.`,
 }
 
 const otherwise = (action: string) => `The server could not ${action}. Nothing changed. Try again.`

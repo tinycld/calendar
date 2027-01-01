@@ -31,8 +31,24 @@ describe('writeError', () => {
     })
 
     test.each([
+        [
+            'generation_changed',
+            'The app changed on the server, so it could not delete the event. Nothing changed. Load the page again.',
+        ],
+        [
+            'user_disabled',
+            'This account is disabled, so you cannot delete the event. Nothing changed. Ask an administrator.',
+        ],
+        [
+            'conflict',
+            'Another change came first, so the server could not delete the event. Nothing changed. Look at what is there now, then try again.',
+        ],
+    ])('%s says what to do', (code, text) => {
+        expect(textOf(code)).toBe(text)
+    })
+
+    test.each([
         'server_error',
-        'conflict',
         'storage',
         'server_busy',
         'invalid_row',
