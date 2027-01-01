@@ -1,4 +1,4 @@
-import { type AdminDb, hooks } from 'ferrobase:server'
+import { type AdminDb, hooks, newId } from 'ferrobase:server'
 import { and, inList } from '@ferrobase/client/filter'
 import { fields } from './ferrobase-fields.ts'
 import { allOf, partsOf } from './parts.ts'
@@ -77,6 +77,9 @@ hooks.beforeCommit(EVENTS, async ({ changes, db }) => {
                     is_busy_copy: true,
                     busy_for: id,
                     ical_uid: `busy:${id}`,
+                    // With no name, `dav` gives the copy the address `<id>.ics`, and a writer who does not see the copy
+                    // can make an event with that name. A random name that only its readers see has the unique index
+                    dav_name: `busy-${newId()}.ics`,
                 },
             },
         ]

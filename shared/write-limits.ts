@@ -6,3 +6,13 @@
  * limit of 25 ms, so it has a margin of 4 for a slow server. Measure it again before you make it larger.
  */
 export const MOST_PRIVATE_EVENTS_IN_A_WRITE = 50
+
+/**
+ * Interim for G199: the delete of a calendar removes its events and their guests in one transaction. So a direct delete
+ * takes at most this number of rows, events (busy copies counted) and guests together. `calendar.deleteCalendar` does a
+ * larger one with a job, and no transaction of the job is larger. A phone gets a refusal.
+ *
+ * With a limit of 25 ms of CPU, a margin of 4 for a slow server, these passed each time: 175 public events, 240 rows of
+ * private events, 125 rows with guests. The bound is the smallest one, rounded down. It goes at the pin that has the fix.
+ */
+export const MOST_ROWS_DELETED_AT_ONCE = 100

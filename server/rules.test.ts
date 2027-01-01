@@ -466,12 +466,16 @@ describe('a busy copy', () => {
 })
 
 describe('the fields of the server', () => {
-    test('no client sets personal_for, is_busy_copy, busy_for, created_by, user or is_private', async () => {
+    test('no client sets personal_for, is_deleting, is_busy_copy, busy_for, created_by, user or is_private', async () => {
         const { owner, calendar, event, join } = await team(clients)
         const manager = await join('manager')
         const editor = await join('editor')
         const guest = await insert(owner, GUESTS, guestOf(event, 'ann@example.test'))
-        const ofCalendar = (id: string): Row[] => [{ personal_for: id }, { is_subscribed: true }]
+        const ofCalendar = (id: string): Row[] => [
+            { personal_for: id },
+            { is_subscribed: true },
+            { is_deleting: true },
+        ]
         for (const who of [owner, manager]) {
             for (const values of ofCalendar(who.id)) {
                 await expect(update(who, CALENDARS, calendar.id, values)).rejects.toMatchObject(
@@ -522,6 +526,19 @@ describe('the fields of the server', () => {
         const seen = await stored(owner, EVENTS, event.id)
         expect(seen).not.toHaveProperty('ics')
         expect(seen).not.toHaveProperty('ics_mark')
+    })
+
+    test('no client sets the time of a membership', async () => {
+        const { owner, join } = await team(clients)
+        const editor = await join('editor')
+        for (const who of [owner, editor]) {
+            await expect(
+                update(who, MEMBERS, editor.membership, { added_at: 1 })
+            ).rejects.toMatchObject(denied)
+        }
+        const other = await clients.signIn('member')
+        const made = memberOf(await insert(owner, CALENDARS, calendarOf(owner)), other, 'viewer')
+        await expect(insert(owner, MEMBERS, { ...made, added_at: 1 })).rejects.toMatchObject(denied)
     })
 
     test('the server writes the creator of an event', async () => {
@@ -813,7 +830,15 @@ describe('a disabled user', () => {
 describe('the audit log', () => {
     // The fields that say nothing of the content. Each other field of the schema must not show its value
     const SHOWN: Record<string, readonly string[]> = {
-        calendars: ['owner', 'personal_for', 'color', 'timezone', 'sort', 'is_subscribed'],
+        calendars: [
+            'owner',
+            'personal_for',
+            'color',
+            'timezone',
+            'sort',
+            'is_subscribed',
+            'is_deleting',
+        ],
         events: ['calendar', 'created_by', 'is_busy_copy', 'busy_for', 'kind', 'updated'],
         guests: ['event', 'calendar'],
     }

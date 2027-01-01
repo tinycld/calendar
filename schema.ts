@@ -57,6 +57,13 @@ const writes = (calendar: Ref): RuleExpr =>
         hasRoleInOwnWrites(calendar, 'manager'),
         hasRoleInOwnWrites(calendar, 'editor')
     )
+// A calendar that is being deleted takes no event. A rule cannot ask if a date is null in `exists`, so it is a bool
+const isKept = (calendar: Ref) =>
+    exists(calendars, c => and(eq(c.id, calendar), eq(c.is_deleting, false)))
+const writesEvents = (calendar: Ref): RuleExpr => and(writes(calendar), isKept(calendar))
+// The owner deletes the events of a calendar that is being deleted, also of a subscribed one
+const emptiesIt = (calendar: Ref) =>
+    exists(calendars, c => and(eq(c.id, calendar), eq(c.owner, user.id), eq(c.is_deleting, true)))
 
 const calendars = collection({
     fields: {
@@ -70,6 +77,8 @@ const calendars = collection({
         timezone: text(),
         sort: int(),
         is_subscribed: bool({ required: true, default: false }),
+        // `calendar.deleteCalendar` sets it while a job deletes the events
+        is_deleting: bool({ required: true, default: false }),
     },
     indexes: [{ fields: ['owner'] }, { fields: ['personal_for'], unique: true }],
     rules: {
@@ -81,7 +90,7 @@ const calendars = collection({
             or(eq(calendar.owner, user.id), hasRole(calendar.id, 'manager')),
         delete: (calendar): RuleExpr => eq(calendar.owner, user.id),
     },
-    fieldRules: { personal_for: ofServer, is_subscribed: ofServer },
+    fieldRules: { personal_for: ofServer, is_subscribed: ofServer, is_deleting: ofServer },
 })
 
 // The owner of a calendar has no row here
@@ -91,6 +100,8 @@ const members = collection({
         user: relation('users', { required: true, onDelete: 'cascade' }),
         role: enumOf(['manager', 'editor', 'viewer'], { required: true }),
         color: text(),
+        // The removal of an owner with no new owner takes the oldest manager
+        added_at: date(),
     },
     indexes: [{ fields: ['calendar', 'user'], unique: true }, { fields: ['user'] }],
     rules: {
@@ -103,7 +114,7 @@ const members = collection({
         delete: (member): RuleExpr => or(eq(member.user, user.id), manages(member.calendar)),
     },
     // Judged on the stored row: no user changes the own role
-    fieldRules: { role: { write: member => ne(member.user, user.id) } },
+    fieldRules: { role: { write: member => ne(member.user, user.id) }, added_at: ofServer },
 })
 
 // No client writes a busy copy
@@ -174,14 +185,17 @@ const events = collection({
                     not(isGuestOf(event.busy_for))
                 )
             ),
-        create: (event): RuleExpr => realRow(event, writes(event.calendar)),
+        create: (event): RuleExpr => realRow(event, writesEvents(event.calendar)),
         // Judged on the stored and on the new row: a move needs the right in both calendars
-        update: (event): RuleExpr => realRow(event, writes(event.calendar)),
-        delete: (event): RuleExpr => realRow(event, writes(event.calendar)),
+        update: (event): RuleExpr => realRow(event, writesEvents(event.calendar)),
+        delete: (event): RuleExpr =>
+            realRow(event, or(writes(event.calendar), emptiesIt(event.calendar))),
     },
     fieldRules: {
         // Not given on a busy copy: it would tell a viewer who made the private event
-        created_by: { read: event => eq(event.is_busy_copy, false), write: () => or() },
+        // A MOVE of `dav` checks the create rules on the stored row, which has a creator. So each session of the kind
+        // `server` passes, and `server/events.ts` keeps the value
+        created_by: { read: event => eq(event.is_busy_copy, false), write: ofServerSession },
         is_busy_copy: ofServer,
         busy_for: ofServer,
         ics: serverOnly,
@@ -223,6 +237,8 @@ const guests = collection({
         { fields: ['event', 'email'], unique: true },
         { fields: ['user'] },
         { fields: ['email'] },
+        // The number of guest rows of a calendar, before its delete
+        { fields: ['calendar'] },
     ],
     rules: {
         read: (guest): RuleExpr =>
