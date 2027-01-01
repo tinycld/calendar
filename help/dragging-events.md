@@ -9,9 +9,12 @@ order: 40
 
 In **Day** and **Week** views, events can be rescheduled directly on the grid — no need to open the edit form.
 
+- On the web, drag with a mouse. In a web browser, a finger scrolls the grid and does not drag: open the event and edit it in the form.
+- In the phone app, press and hold an event for a moment, then drag it. A swipe scrolls the grid, and a tap opens the event.
+
 ### Move an event
 
-Press and drag the body of an event up or down to change its **start time**. The event keeps its duration as it moves. In **Week** view, dragging left or right also moves the event to a different **day**.
+Drag the body of an event up or down to change its **start time**. The event keeps its duration as it moves. With more than one day on the screen, dragging left or right also moves the event to a different **day**.
 
 ### Resize an event
 
@@ -24,5 +27,3 @@ Both gestures snap to the nearest **15 minutes**, and the event stays within the
 - **Repeating events** can't be dragged. Open the event and edit its time in the form instead — changing a single occurrence of a series isn't supported here yet.
 - Events on **subscribed (read-only) calendars** can't be moved or resized.
 - Events you can't change can't be dragged: events on a calendar you only view, and events under **Invitations**.
-
-On a touch device, the same gestures work: drag the event body to move it, or drag its bottom edge to resize.

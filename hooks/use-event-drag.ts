@@ -1,15 +1,21 @@
 import { usePackage } from '@ferrobase/client/react'
 import { type DragContext, useDragGesture } from '@tinycld/core/client/lib/gestures'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Platform } from 'react-native'
 import { moveEvent, pxToDayDelta, resizeEnd } from '../lib/drag-math'
+import { LONG_PRESS_MS, pressOpens, TOUCH_THRESHOLD } from '../lib/drag-touch'
 import schema from '../schema'
 
-/** As the handle of a list: long enough that a scroll is no drag. The web needs none */
-const LONG_PRESS_MS = 250
+const IS_NATIVE = Platform.OS !== 'web'
 
 interface DragTarget {
     eventId: string
+    /** The key of the block, which the grid gets while a finger drags it */
+    itemKey: string
+    onDragging: (itemKey: string | null) => void
+    /** A tap in the phone app, where the drag takes the touch */
+    onTap: (point: { x: number; y: number }) => void
     start: Date
     end: Date
     hourHeight: number
@@ -74,7 +80,24 @@ export function useEventDrag(target: DragTarget) {
         })
     }
 
+    // Only in the phone app: there a scroll view takes a finger that moves, and on the web a mouse scrolls nothing
+    const { itemKey, onDragging } = target
+    const isHolding = useRef(false)
+    const hold = (isHeld: boolean) => {
+        if (!IS_NATIVE) return
+        isHolding.current = isHeld
+        onDragging(isHeld ? itemKey : null)
+    }
+    // A block can go during a drag, and the grid must scroll again then
+    useEffect(
+        () => () => {
+            if (isHolding.current) onDragging(null)
+        },
+        [onDragging]
+    )
+
     const drop = (mode: Mode, context: DragContext) => {
+        hold(false)
         setOffset(null)
         hasDragged.current = true
         const next = dragged(mode, context)
@@ -88,11 +111,22 @@ export function useEventDrag(target: DragTarget) {
     const gestureOf = (mode: Mode) => ({
         disabled: target.isDisabled,
         longPressMs: LONG_PRESS_MS,
+        threshold: IS_NATIVE ? TOUCH_THRESHOLD : undefined,
         measureTarget: false,
+        // Also with no move: after a long press, the block shows that it is held
+        onDragStart: (context: DragContext) => {
+            hold(true)
+            show(mode, context)
+            return true
+        },
         onDragMove: (context: DragContext) => show(mode, context),
         onDragEnd: (context: DragContext) => drop(mode, context),
         // A scroll of the browser takes the pointer: nothing is dropped
-        onDragCancel: () => setOffset(null),
+        onDragCancel: () => {
+            hold(false)
+            setOffset(null)
+        },
+        onTap: ({ pointer }: DragContext) => target.onTap(pointer),
     })
     const move = useDragGesture(gestureOf('move'))
     const resize = useDragGesture(gestureOf('resize'))
@@ -105,7 +139,7 @@ export function useEventDrag(target: DragTarget) {
         startPress: () => {
             hasDragged.current = false
         },
-        /** True for the press that ends a drag, which opens nothing */
-        endsDrag: () => hasDragged.current,
+        /** False for the press that ends a drag, which opens nothing */
+        pressOpens: () => pressOpens(IS_NATIVE, hasDragged.current),
     }
 }

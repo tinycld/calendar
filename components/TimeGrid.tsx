@@ -1,6 +1,6 @@
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { isToday, toDateString } from '@tinycld/core/shared/lib/dates'
-import { type RefObject, useRef } from 'react'
+import { type RefObject, useRef, useState } from 'react'
 import {
     Pressable,
     ScrollView,
@@ -46,6 +46,8 @@ export function TimeGrid({
     const openQuick = useEventDraftStore(s => s.openQuick)
     // All columns have one width, and a drag to another day needs it
     const width = useRef(0)
+    // The block that a finger drags in the phone app: the grid does not scroll then
+    const [dragged, setDragged] = useState<string | null>(null)
     const columns = days.map((day, index) => (
         <DayColumn
             key={toDateString(day)}
@@ -59,11 +61,13 @@ export function TimeGrid({
             columnIndex={index}
             columnCount={days.length}
             width={width}
+            dragged={dragged}
+            onDragging={setDragged}
         />
     ))
 
     return (
-        <ScrollView ref={scrollToNow} className="flex-1">
+        <ScrollView ref={scrollToNow} className="flex-1" scrollEnabled={dragged === null}>
             <View className="flex-row">
                 <View className="w-[50px]">{labels}</View>
                 <View className="flex-1 flex-row">{columns}</View>
@@ -83,6 +87,8 @@ interface DayColumnProps {
     columnIndex: number
     columnCount: number
     width: RefObject<number>
+    dragged: string | null
+    onDragging: (itemKey: string | null) => void
 }
 
 // To the half hour above the press. A key has no place of a press
@@ -158,14 +164,18 @@ function DayColumn(props: DayColumnProps) {
                 columnIndex={props.columnIndex}
                 columnCount={props.columnCount}
                 columnWidth={() => width.current}
+                onDragging={props.onDragging}
             />
         )
     })
 
+    // A `zIndex` of the phone app counts among siblings only: the column of the dragged block must be above the others
+    const isRaised = shown.some(({ item }) => item.key === props.dragged)
+
     return (
         <View
             testID={`day-column-${toDateString(day)}`}
-            className="relative flex-1"
+            className={`relative flex-1 ${isRaised ? 'z-10' : ''}`}
             style={{ borderRightWidth: hasBorder ? 1 : 0, borderRightColor: borderColor }}
             onLayout={event => {
                 width.current = event.nativeEvent.layout.width
