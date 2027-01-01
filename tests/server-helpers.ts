@@ -1,4 +1,4 @@
-import { newId, type Row } from '@ferrobase/client'
+import { newId, type Row, type SubscriptionQuery } from '@ferrobase/client'
 import {
     insert,
     rows,
@@ -6,6 +6,7 @@ import {
     type TestServer,
     type testClients,
 } from '@tinycld/core/server-test-helpers'
+import { onTestFinished } from 'vitest'
 
 export const CALENDARS = 'calendar/calendars'
 export const MEMBERS = 'calendar/members'
@@ -52,10 +53,7 @@ export const guestOf = (
 export const emailOf = async (server: TestServer, who: { id: string }) =>
     String((await server.records.get('users', who.id))?.email)
 
-/**
- * The guest row of a user. Server code writes `user`, so the test server makes the row, with full authority.
- * No client can make such a row until the hook of the guests is there.
- */
+/** The guest row of a user, made with full authority: the server writes `user` from the address. */
 export async function invite(
     server: TestServer,
     event: { id: string; calendar: string },
@@ -84,3 +82,61 @@ export const ids = async (who: SignedInClient, address: string) =>
 
 export const stored = async (who: SignedInClient, address: string, id: string) =>
     (await rows(who, address)).find(row => row.id === id)
+
+/** The rows of a subscription with this query, at its start. */
+export function queried({ connection }: SignedInClient, query: SubscriptionQuery): Promise<Row[]> {
+    return new Promise((resolve, reject) => {
+        const end = connection.subscribe(EVENTS, query, {
+            onSnapshot(found) {
+                resolve(found)
+                queueMicrotask(() => end())
+            },
+            onDelta() {},
+            onInsert() {},
+            onUpdate() {},
+            onDelete() {},
+            onError: reject,
+        })
+    })
+}
+
+export const search = (who: SignedInClient, text: string) =>
+    queried(who, {
+        where: null,
+        search: { text },
+        orderBy: [{ field: 'id', direction: 'asc', nulls: 'last' }],
+        limit: 50,
+    })
+
+/** The rows that a subscription holds now: each change of the server changes the map. */
+export async function held({ connection }: SignedInClient, address: string) {
+    const all = new Map<string, Row>()
+    await new Promise<void>((resolve, reject) => {
+        const put = (row: Row) => {
+            all.set(String(row.id), row)
+        }
+        const end = connection.subscribe(
+            address,
+            { where: null },
+            {
+                onSnapshot(found) {
+                    all.clear()
+                    found.forEach(put)
+                    resolve()
+                },
+                onDelta(changed, deletes) {
+                    changed.forEach(put)
+                    for (const id of deletes) all.delete(id)
+                },
+                onInsert: put,
+                onUpdate: put,
+                onDelete(id) {
+                    all.delete(String(id))
+                },
+                onError: reject,
+            }
+        )
+        onTestFinished(() => end())
+    })
+    return all
+}

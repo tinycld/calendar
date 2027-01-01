@@ -1,4 +1,4 @@
-import { newId, type Row, type SubscriptionQuery } from '@ferrobase/client'
+import { newId, type Row } from '@ferrobase/client'
 import {
     denied,
     insert,
@@ -29,7 +29,9 @@ import {
     invite,
     MEMBERS,
     memberOf,
+    queried,
     REMINDERS,
+    search,
     stored,
     team,
 } from '../tests/server-helpers'
@@ -55,35 +57,10 @@ afterAll(async () => {
     await server?.stop()
 })
 
-/** The first rows of a subscription of the events of this user. */
-function subscribed({ connection }: SignedInClient, query: SubscriptionQuery): Promise<Row[]> {
-    return new Promise((resolve, reject) => {
-        const end = connection.subscribe(EVENTS, query, {
-            onSnapshot(found) {
-                resolve(found)
-                queueMicrotask(() => end())
-            },
-            onDelta() {},
-            onInsert() {},
-            onUpdate() {},
-            onDelete() {},
-            onError: reject,
-        })
-    })
-}
-
-const search = (who: SignedInClient, text: string) =>
-    subscribed(who, {
-        where: null,
-        search: { text },
-        orderBy: [{ field: 'id', direction: 'asc', nulls: 'last' }],
-        limit: 50,
-    })
-
 const record = (who: SignedInClient, address: string, id: string) =>
     who.fetch(`/api/ferrobase/v1/records/${address}/${id}`)
 
-/** One event and one busy copy of it, as the server makes it for a private event. */
+/** One private event and the busy copy that the server makes for it. A viewer of its own reads the copy. */
 async function withCopy(calendar: { id: string }, creator: SignedInClient) {
     const event = eventIn(calendar, {
         title: 'Quillon plan',
@@ -91,16 +68,11 @@ async function withCopy(calendar: { id: string }, creator: SignedInClient) {
         created_by: creator.id,
     })
     await server.records.create(EVENTS, event)
-    const copy = eventIn(calendar, {
-        title: 'Busy',
-        visibility: 'private',
-        created_by: creator.id,
-        is_busy_copy: true,
-        busy_for: event.id,
-        ical_uid: `busy:${event.id}`,
-    })
-    await server.records.create(EVENTS, copy)
-    return { event, copy }
+    const reader = await clients.signIn('member')
+    const membership = await server.records.create(MEMBERS, memberOf(calendar, reader, 'viewer'))
+    const copy = (await rows(reader, EVENTS)).find(row => row.busy_for === event.id)
+    await server.records.delete(MEMBERS, String(membership.id))
+    return { event, copy: { id: String(copy?.id ?? expect.fail('no busy copy')) } }
 }
 
 /** What the owner and a manager can do with the events and the guests of a calendar. */
@@ -433,7 +405,7 @@ describe('a busy copy', () => {
         expect((await record(viewer, EVENTS, event.id)).status).toBe(404)
         // A filter on the hidden creator finds no copy
         expect(
-            await subscribed(viewer, {
+            await queried(viewer, {
                 where: {
                     and: [
                         { eq: [{ field: 'is_busy_copy' }, { value: true }] },
@@ -449,7 +421,7 @@ describe('a busy copy', () => {
         const viewer = await join('viewer')
         const { event, copy } = await withCopy(calendar, owner)
         await server.records.update(EVENTS, event.id, { created_by: null })
-        await server.records.update(EVENTS, copy.id, { created_by: null })
+        expect(await server.records.get(EVENTS, copy.id)).toMatchObject({ created_by: null })
         expect(await ids(viewer, EVENTS)).toContain(copy.id)
         expect(await ids(viewer, EVENTS)).not.toContain(event.id)
     })
@@ -636,8 +608,6 @@ describe('the row of a guest', () => {
         const other = await clients.signIn('member')
         await invite(server, event, other)
         await server.records.update(EVENTS, event.id, { visibility: 'private' })
-        const [row] = await rows(other, GUESTS)
-        await server.records.update(GUESTS, String(row?.id), { is_private: true })
         expect(await ids(viewer, GUESTS)).toEqual([])
     })
 })
