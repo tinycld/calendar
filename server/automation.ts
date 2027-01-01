@@ -114,7 +114,8 @@ async function firstOpen(
     const [found] = await asOwner.find(CALENDARS, {
         where: and(isOpen, eq(ofUser, userId)),
         orderBy: [
-            { field: 'sort', direction: 'asc' },
+            // A calendar with no place comes after those that the person put in an order
+            { field: 'sort', direction: 'asc', nulls: 'last' },
             { field: 'id', direction: 'asc' },
         ],
         fields: ['owner'],
