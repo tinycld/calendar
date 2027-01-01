@@ -62,6 +62,44 @@ async function guestUsersOf(db: ReadDb, eventId: string, only?: string) {
     return allOf(found, MOST_ROWS).flatMap(row => (row.user ? [row.user] : []))
 }
 
+/** The values of an event that say who reads it. */
+export interface EventReaders {
+    calendar: string
+    created_by?: string | null
+    visibility?: string
+}
+
+/** The owner and the members of the calendar who read such an event, as the read rule of `events` says. */
+async function membersWhoRead(db: ReadDb, event: EventReaders, only?: string): Promise<string[]> {
+    const calendar = await openCalendar(db, event.calendar)
+    if (calendar === null) return []
+    const isPrivate = event.visibility === 'private'
+    const members = await membersOf(db, event.calendar, only)
+    return [
+        calendar.owner,
+        ...members
+            .filter(row => !isPrivate || row.role !== 'viewer' || row.user === event.created_by)
+            .map(row => row.user),
+    ]
+}
+
+/** Those of the people who can sign in. With `only`, at most this one. */
+async function activeOf(db: ReadDb, people: readonly string[], only?: string) {
+    const candidates = [...new Set(people)].filter(id => only === undefined || id === only)
+    const active: { id: string; role: string }[] = []
+    for (const ids of partsOf(candidates)) {
+        const accounts = await db.find('users', {
+            where: and(inList(account.id, ids)),
+            fields: ['role', 'disabled', 'deleted'],
+            limit: ids.length,
+        })
+        for (const { id, role, disabled, deleted } of accounts) {
+            if (!disabled && !deleted && role !== undefined) active.push({ id, role })
+        }
+    }
+    return active
+}
+
 /**
  * The people of an event: the owner and the members of its calendar and the guests with an account. A viewer hears
  * nothing of a private event, except as its creator or a guest. The rules have the last word. A disabled person, a busy
@@ -74,33 +112,25 @@ export async function audienceOf(db: ReadDb, eventId: string, only?: string): Pr
         fields: ['calendar', 'created_by', 'visibility', 'is_busy_copy'],
     })
     if (found === null || found.is_busy_copy) return []
-    const calendar = await openCalendar(db, found.calendar)
-    if (calendar === null) return []
-
-    const isPrivate = found.visibility === 'private'
-    const members = await membersOf(db, found.calendar, only)
-    const people = new Set([
-        calendar.owner,
-        ...members
-            .filter(row => !isPrivate || row.role !== 'viewer' || row.user === found.created_by)
-            .map(row => row.user),
-        ...(await guestUsersOf(db, eventId, only)),
-    ])
-    const candidates = [...people].filter(id => only === undefined || id === only)
+    const members = await membersWhoRead(db, found, only)
+    // No member means no calendar that takes notifications, also for a guest
+    if (members.length === 0) return []
+    const people = [...members, ...(await guestUsersOf(db, eventId, only))]
 
     const audience: string[] = []
-    for (const ids of partsOf(candidates)) {
-        const accounts = await db.find('users', {
-            where: and(inList(account.id, ids)),
-            fields: ['role', 'disabled', 'deleted'],
-            limit: ids.length,
-        })
-        for (const { id, role, disabled, deleted } of accounts) {
-            if (disabled || deleted || role === undefined) continue
-            if (await canRead({ id, role }, EVENTS, eventId)) audience.push(id)
-        }
+    for (const reader of await activeOf(db, people, only)) {
+        if (await canRead(reader, EVENTS, eventId)) audience.push(reader.id)
     }
     return audience
+}
+
+/**
+ * The people of an event that is gone, from its last values. Its guest rows went with it, and no rule can answer for
+ * it. So only the members are left.
+ */
+export async function audienceOfRemoved(db: ReadDb, event: EventReaders): Promise<string[]> {
+    const members = await membersWhoRead(db, event)
+    return (await activeOf(db, members)).map(({ id }) => id)
 }
 
 const ofEvent = {

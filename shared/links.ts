@@ -10,3 +10,7 @@ export const eventPath = (eventId: string, at: number) =>
 
 export const UNTITLED = 'Untitled event'
 export const titleOf = (title: string | null | undefined) => title?.trim() || UNTITLED
+
+/** The name of an event in a text of a rule. That text can go to other people, so a private event keeps its title. */
+export const labelOf = (title: string | null | undefined, visibility: unknown) =>
+    visibility === 'private' ? 'Private event' : titleOf(title)
