@@ -2,7 +2,8 @@
 // the app must get each change by itself. Each test has its own user and calendar.
 import { randomUUID } from 'node:crypto'
 import { expect, loginAs, type NewMember, navigateToPackage, test } from '@tinycld/core/e2e-helpers'
-import { dateLabel, viewButton } from './helpers'
+import { field, heading, newEvent, saveForm } from './form-helpers'
+import { dateLabel, popover, viewButton } from './helpers'
 
 type Page = Parameters<typeof loginAs>[0]
 type Server = Parameters<Parameters<typeof test>[2]>[0]['server']
@@ -33,12 +34,23 @@ async function phoneOf(server: Server, user: NewMember) {
         })
         return answer.status
     }
-    return { uid, send }
+    /** The texts of all events of the calendar, also of an event that the app made. */
+    const texts = async () => {
+        const answer = await server.fetch(`/dav/cal/${user.id}/calendar/${calendar.id}/`, {
+            method: 'REPORT',
+            headers: { authorization, 'content-type': 'application/xml', depth: '1' },
+            body: REPORT_ALL,
+        })
+        return answer.text()
+    }
+    return { uid, send, texts }
 }
+
+const REPORT_ALL = `<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><C:calendar-data/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>`
 
 const stampOf = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
 
-function eventText(uid: string, title: string) {
+function eventText(uid: string, title: string, ...more: string[]) {
     const start = Date.now() + 24 * HOUR
     const lines = [
         'BEGIN:VCALENDAR',
@@ -50,6 +62,7 @@ function eventText(uid: string, title: string) {
         `DTSTART:${stampOf(start)}`,
         `DTEND:${stampOf(start + HOUR)}`,
         `SUMMARY:${title}`,
+        ...more,
         'END:VEVENT',
         'END:VCALENDAR',
         '',
@@ -86,4 +99,47 @@ test('a DELETE takes the event away', async ({ page, server, newMember }) => {
 
     expect(await phone.send('DELETE')).toBe(204)
     await expect(listed(page, 'Soon gone')).toHaveCount(0)
+})
+
+const statusChoice = (page: Page, name: 'Busy' | 'Free') =>
+    page.getByRole('radiogroup', { name: 'Status' }).getByRole('radio', { name, exact: true })
+
+async function editListed(page: Page, title: string) {
+    await listed(page, title).click()
+    await popover(page).getByRole('button', { name: 'Edit event', exact: true }).click()
+    await expect(heading(page, 'Edit Event')).toBeVisible()
+}
+
+test('Free of the app reaches the phone', async ({ page, server, newMember }) => {
+    const user = await newMember()
+    const phone = await phoneOf(server, user)
+    await openSchedule(page, user)
+
+    await newEvent(page)
+    await field(page, 'Title').fill('Open hour')
+    await page.getByRole('radio', { name: 'Phone', exact: true }).click()
+    await statusChoice(page, 'Free').click()
+    await saveForm(page)
+
+    await expect.poll(phone.texts).toContain('TRANSP:TRANSPARENT')
+})
+
+test('Free of the phone shows in the app, and an edit keeps it', async ({
+    page,
+    server,
+    newMember,
+}) => {
+    const user = await newMember()
+    const phone = await phoneOf(server, user)
+    const free = eventText(phone.uid, 'Walk', 'TRANSP:TRANSPARENT')
+    expect(await phone.send('PUT', free)).toBe(201)
+    await openSchedule(page, user)
+
+    await editListed(page, 'Walk')
+    await expect(statusChoice(page, 'Free')).toBeChecked()
+    await field(page, 'Title').fill('Long walk')
+    await saveForm(page, 'Edit Event')
+
+    await expect.poll(phone.texts).toContain('SUMMARY:Long walk')
+    expect(await phone.texts()).toContain('TRANSP:TRANSPARENT')
 })

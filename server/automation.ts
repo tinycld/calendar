@@ -2,6 +2,7 @@
 import { db, hooks, type ReadDb, rpc } from 'ferrobase:server'
 import { and, eq, inList } from '@ferrobase/client/filter'
 // By the package name: the app imports these files too, and a relative import would make them server code
+import { BUSY_STATUS } from '@tinycld/calendar/shared/busy-status'
 import { labelOf } from '@tinycld/calendar/shared/links'
 import { provideAutomation, type TriggerParts } from '@tinycld/core/server/automation/registry'
 import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
@@ -208,7 +209,7 @@ provideAutomation('calendar', definitions, {
                     title: params.title?.trim() || '(untitled)',
                     description: params.description ?? '',
                     ...timesOf(params, Date.now()),
-                    busy_status: 'busy',
+                    busy_status: BUSY_STATUS.busy,
                     reminder_minutes: reminder > 0 ? reminder : null,
                     ical_uid: crypto.randomUUID(),
                 }

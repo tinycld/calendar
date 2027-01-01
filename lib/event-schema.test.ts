@@ -12,7 +12,7 @@ const valid = {
     all_day: false,
     recurrence: '',
     calendar: 'cal1',
-    busy_status: 'busy' as const,
+    busy_status: 'OPAQUE' as const,
     visibility: 'default' as const,
     reminder_minutes: 30,
     added: [],

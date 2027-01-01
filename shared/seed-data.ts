@@ -1,6 +1,7 @@
 // The data of the seed. The seed, the unit test and the specs read it
 import { at, type DaySpec, dayAt, type SeedAnchor, type SeedInterval } from '@ferrobase/client/seed'
 import { allDayRange } from './all-day.ts'
+import { BUSY_STATUS, type BusyStatus } from './busy-status.ts'
 
 // The server has no zones (G51), so the seed writes each hour in UTC. A spec that reads an hour of the seed gives its
 // browser this zone: `test.use({ timezoneId: SEED_ZONE })`
@@ -80,7 +81,7 @@ export type SeedEvent = When & {
     location: string
     guests: readonly SeedGuest[]
     reminder_minutes: number
-    busy_status: 'busy' | 'free'
+    busy_status: BusyStatus
     visibility: 'default' | 'public' | 'private'
     recurrence: string
 }
@@ -98,7 +99,7 @@ const rest = ({
     location,
     guests,
     reminder_minutes: reminder,
-    busy_status: isFree ? ('free' as const) : ('busy' as const),
+    busy_status: isFree ? BUSY_STATUS.free : BUSY_STATUS.busy,
     visibility,
     recurrence,
 })

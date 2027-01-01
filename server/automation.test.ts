@@ -332,7 +332,7 @@ describe('the action that makes an event', () => {
             title: '(untitled)',
             created_by: member.id,
             all_day: false,
-            busy_status: 'busy',
+            busy_status: 'OPAQUE',
             visibility: 'default',
             reminder_minutes: null,
         })

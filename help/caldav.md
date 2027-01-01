@@ -44,11 +44,10 @@ An event that you are a guest of, on a calendar that is not shared with you, doe
 
 ## What syncs
 
-Title, description, place, start, end, all day, time zone and repeat sync in both directions.
+Title, description, place, start, end, all day, time zone, repeat and the Busy or Free status sync in both directions.
 
 ## What does not sync yet
 
-- **Busy and Free.** The status that you set in TinyCld does not reach the device, and a status from the device does not show correctly in TinyCld.
 - **Guests.** Guests of TinyCld do not show on the device, and guests that you add on the device do not show in TinyCld.
 - **Reminders.** A reminder of TinyCld is not an alarm on the device. An alarm of the device does not show in TinyCld, and TinyCld sends no reminder for it.
 - **One date of a repeated event.** If you move, change or delete only one date on the device, TinyCld still shows that date as before.

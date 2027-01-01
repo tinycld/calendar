@@ -2,6 +2,7 @@
 // all-day event is stored at midnight UTC, with the day after its last day.
 import { toDateString } from '@tinycld/core/shared/lib/dates'
 import { allDayRange, lastDayOf } from '../shared/all-day'
+import { busyStatusOf } from '../shared/busy-status'
 import type { EventFormValues } from './event-schema'
 import { timedRange } from './timed-range'
 
@@ -54,7 +55,7 @@ export function valuesOf(event: StoredEvent): EventFormValues {
         all_day: event.all_day,
         recurrence: event.recurrence ?? '',
         calendar: event.calendar,
-        busy_status: event.busy_status || 'busy',
+        busy_status: busyStatusOf(event.busy_status),
         visibility: event.visibility,
         reminder_minutes: event.reminder_minutes ?? 0,
         added: [],

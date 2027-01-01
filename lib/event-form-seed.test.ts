@@ -40,11 +40,16 @@ describe('valuesOf', () => {
             description: '',
             location: '',
             recurrence: '',
-            busy_status: 'busy',
+            busy_status: 'OPAQUE',
             reminder_minutes: 0,
             added: [],
             removed: [],
         })
+    })
+
+    it('shows Free for its word, and Busy for each other text', () => {
+        expect(valuesOf({ ...row, busy_status: 'TRANSPARENT' }).busy_status).toBe('TRANSPARENT')
+        expect(valuesOf({ ...row, busy_status: 'X-OTHER' }).busy_status).toBe('OPAQUE')
     })
 })
 

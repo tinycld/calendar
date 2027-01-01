@@ -1,4 +1,5 @@
 import { z } from '@tinycld/core/client/ui/form'
+import { BUSY_STATUS } from '../shared/busy-status'
 import { timedRange } from './timed-range'
 
 const DATE_FIELDS = ['startDate', 'startTime', 'endDate', 'endTime']
@@ -37,7 +38,7 @@ export const eventSchema = z
         all_day: z.boolean(),
         recurrence: z.string(),
         calendar: z.string().min(1, 'Choose a calendar'),
-        busy_status: z.string(),
+        busy_status: z.enum(BUSY_STATUS),
         visibility: z.enum(['default', 'public', 'private']),
         reminder_minutes: z.number().int('Use whole minutes').min(0, 'Use 0 or more'),
         // The changes of the guest list. The stored rows and their answers are not values of the form
