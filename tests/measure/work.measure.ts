@@ -142,29 +142,49 @@ async function reminderJob(on: Session) {
         calendar
     )
     const due = count(`SELECT count(*) AS n ${ofCalendar}`)
+    const unsent = () =>
+        query<{ n: number }>(
+            on.server,
+            `SELECT count(*) AS n FROM calendar_events WHERE calendar = ? AND id NOT IN
+                (SELECT record_id FROM core_notifications WHERE type = 'calendar_reminder')`,
+            calendar
+        )[0]?.n
+    // A job that waits or runs. The log has a run only at its end, and the last row of a run is done
+    // before core delivers its notification
+    const openJobs = () =>
+        query<{ name: string; state: string; n: number }>(
+            on.server,
+            `SELECT name, state, count(*) AS n FROM _jobs WHERE state IN ('waiting', 'running')
+                AND (name LIKE '%calendar.reminders' OR name LIKE '%notify.deliver')
+                GROUP BY name, state`
+        )
+    await until('the due reminders', () =>
+        count(`SELECT count(*) AS n ${ofCalendar}`) === 0 ? true : undefined
+    )
+    const lastRow = Date.now()
+    say(`at the last row: ${unsent()} events with no notification, open jobs:`)
+    say(`  ${JSON.stringify(openJobs())}`)
+    await until('the jobs of the reminders', () => (openJobs().length === 0 ? true : undefined))
+    say(`  all jobs ended ${ms(Date.now() - lastRow)} later`)
+    // The log comes from another pipe than the database
     let seen = 0
     let since = Date.now()
-    await until('the due reminders', () => {
+    await until('the log of the runs', () => {
         const runs = jobsAfter(on, mark, 'calendar.reminders').length
         if (runs !== seen) {
             seen = runs
             since = Date.now()
         }
-        const isDone = count(`SELECT count(*) AS n ${ofCalendar}`) === 0
-        return isDone && runs > 0 && Date.now() - since > 2_000 ? true : undefined
+        return runs > 0 && Date.now() - since > 2_000 ? true : undefined
     })
     say(`reminder job, ${due} due rows: ${jobLine(jobsAfter(on, mark, 'calendar.reminders'))}`)
     for (const run of jobsAfter(on, mark, 'calendar.reminders')) {
         say(`  run: ${ms(run.ms)}, ${run.outcome}`)
     }
-    const [unsent] = query<{ n: number }>(
-        on.server,
-        `SELECT count(*) AS n FROM calendar_events WHERE calendar = ? AND id NOT IN
-            (SELECT record_id FROM core_notifications WHERE type = 'calendar_reminder')`,
-        calendar
-    )
-    say(`  events with no reminder notification: ${unsent?.n}`)
+    const missing = unsent()
+    say(`  events with no reminder notification: ${missing}`)
     for (const line of on.server.warnings.slice(warned)) say(`  log: ${line.slice(0, 700)}`)
+    return missing
 }
 
 /** Writes of private events, as many as the promise of one write, and the hooks of the events for each write. */
