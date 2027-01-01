@@ -38,6 +38,11 @@ This is a feature package. It lives in `packages/calendar/` of a TinyCld clone. 
 
 The address is `/dav/`, and `/.well-known/caldav` leads there. A device signs in with the email address and an app password. `server/caldav.ts` gives the `dav` package the collections and the field of each property. See `help/caldav.md` for what syncs.
 
+Not proved yet, and to prove before the change from the old app:
+
+- A phone that connects over HTTPS. The iOS Calendar app of the simulator did not connect to the server by plain HTTP. `curl` with the same app password works.
+- What a phone shows after an edit in the web app. The server can keep an old value in a line of the event that it does not change (G213).
+
 ## Command line
 
 The package has no commands of its own. Use `ferrobase remote`: see `help/command-line.md`.

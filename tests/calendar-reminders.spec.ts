@@ -2,7 +2,14 @@
 // takes its place, and the clock of the page goes forward to the reminder. Each test has its own users, so no other
 // event gives a notification.
 import { randomUUID } from 'node:crypto'
-import { expect, loginAs, navigateToPackage, test } from '@tinycld/core/e2e-helpers'
+import {
+    expect,
+    loginAs,
+    navigateToPackage,
+    openSettingsItem,
+    test,
+    watchSaves,
+} from '@tinycld/core/e2e-helpers'
 import { button, field, heading, saveForm } from './form-helpers'
 import { dateLabel, popover, sidebar, viewButton } from './helpers'
 
@@ -247,6 +254,48 @@ test('a moved and a deleted event give no notification', async ({ page, server, 
 
     await page.clock.fastForward('15:00')
     await expect.poll(() => shownTitles(page)).toEqual(['Stays'])
+})
+
+// The switch is changed in another window, while this one shows Calendar
+test('the switch Event reminders stops the planned reminders, and gives them back', async ({
+    page,
+    server,
+    newMember,
+    browser,
+}) => {
+    const user = await newMember()
+    const calendar = await addCalendar(server, user.id)
+    await addDue(server, calendar, 'Switched off', 5)
+    await addDue(server, calendar, 'Switched on', 30)
+    await fakeNotifications(page, 'granted')
+    await openSchedule(page, user)
+    await expect(listed(page, 'Switched on')).toBeVisible()
+
+    const context = await browser.newContext()
+    try {
+        const settings = await context.newPage()
+        const saves = watchSaves(settings)
+        await loginAs(settings, user.email, user.password)
+        await openSettingsItem(settings, 'Notifications')
+        const toggle = settings.getByTestId('notification-type-calendar_reminder')
+
+        await toggle.click()
+        await expect.poll(() => saves.length).toBe(1)
+        // An event that is listed after the save: the page also has the switch then
+        await addDue(server, calendar, 'Off is read', 60)
+        await expect(listed(page, 'Off is read')).toBeVisible()
+        await page.clock.fastForward('06:00')
+        expect(await shownTitles(page)).toEqual([])
+
+        await toggle.click()
+        await expect.poll(() => saves.length).toBe(2)
+        await addDue(server, calendar, 'On is read', 90)
+        await expect(listed(page, 'On is read')).toBeVisible()
+        await page.clock.fastForward('25:00')
+        await expect.poll(() => shownTitles(page)).toEqual(['Switched on'])
+    } finally {
+        await context.close()
+    }
 })
 
 test('a viewer gets no notification of a private event', async ({ page, server, newMember }) => {

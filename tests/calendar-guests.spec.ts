@@ -82,6 +82,12 @@ test('the organizer adds guests by address and from people, and removes one', as
     await field(page, 'Add guests').fill('not-an-email')
     await field(page, 'Add guests').press('Enter')
     await expect(page.getByText('Enter a valid email address')).toBeVisible()
+    // The error is below the field, and the button stays beside the field
+    const middle = async (target: ReturnType<typeof field>) => {
+        const box = await target.boundingBox()
+        return box ? Math.round(box.y + box.height / 2) : 0
+    }
+    expect(await middle(button(page, 'Add'))).toBe(await middle(field(page, 'Add guests')))
     await addGuest(page, STRANGER)
     // A name that is not finished is not an error
     await field(page, 'Add guests').fill('Collab')
@@ -98,6 +104,9 @@ test('the organizer adds guests by address and from people, and removes one', as
     await openRow(page, 'Planning')
     await expect(status(page, STRANGER, 'Awaiting')).toBeVisible()
     await expect(status(page, TEST_COLLABORATOR_EMAIL, 'Awaiting')).toBeVisible()
+    // For a screen reader: the name, the address and the answer
+    const named = `${TEST_COLLABORATOR_NAME}, ${TEST_COLLABORATOR_EMAIL}: Awaiting`
+    await expect(popover(page).getByRole('group', { name: named, exact: true })).toBeVisible()
     // The organizer is not on the list, so they get no answer buttons
     await expect(popover(page).getByTestId('event-rsvp')).toHaveCount(0)
 
@@ -138,8 +147,8 @@ test('a guest is removed and added again in one save', async ({
     await editEvent(page, 'Again')
     await button(page, `Remove ${STRANGER}`).click()
     await addGuest(page, STRANGER)
-    // From a person of the directory to a typed address
-    await button(page, `Remove ${TEST_COLLABORATOR_EMAIL}`).click()
+    // From a person of the directory to a typed address. The button names the person
+    await button(page, `Remove ${TEST_COLLABORATOR_NAME}`).click()
     await addGuest(page, TEST_COLLABORATOR_EMAIL)
     await saveForm(page, 'Edit Event')
 

@@ -36,24 +36,23 @@ function AddGuest({ entry }: { entry: GuestEntry }) {
 
     return (
         <View>
-            <View className="flex-row items-end gap-2">
-                <View className="min-w-0 flex-1">
-                    <TextInput
-                        control={control}
-                        name="email"
-                        label="Add guests"
-                        placeholder="Name or email address"
-                        autoCapitalize="none"
-                        keyboardType="email-address"
-                        testID="event-guest-input"
-                        submitBehavior="submit"
-                        onSubmitEditing={() => void submit()}
-                    />
-                </View>
-                <Button variant="outline" className="mb-3" onPress={() => void submit()}>
-                    <ButtonText>Add</ButtonText>
-                </Button>
-            </View>
+            <TextInput
+                control={control}
+                name="email"
+                label="Add guests"
+                placeholder="Name or email address"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                testID="event-guest-input"
+                submitBehavior="submit"
+                onSubmitEditing={() => void submit()}
+                // Beside the input itself, so that an error below the field does not move it
+                addon={
+                    <Button variant="outline" onPress={() => void submit()}>
+                        <ButtonText>Add</ButtonText>
+                    </Button>
+                }
+            />
             <ContactSuggestions text={text}>
                 {contacts => (
                     <Suggestions
