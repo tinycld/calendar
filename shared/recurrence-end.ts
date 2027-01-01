@@ -1,5 +1,6 @@
+import { untilOf } from './rrule.ts'
+
 const DAY = 86_400_000
-const UNTIL = /(?:^|;)UNTIL=(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z)?)?(?:;|$)/i
 
 interface Series {
     start: number
@@ -14,18 +15,9 @@ interface Series {
  */
 export function recurrenceEnd({ start, ends, all_day, recurrence }: Series): number | null {
     if (!recurrence) return ends
-    const found = UNTIL.exec(recurrence)
-    if (found === null) return null
-    const [, year, month, day, hour = '0', minute = '0', second = '0', zone] = found
-    const until = Date.UTC(
-        Number(year),
-        Number(month) - 1,
-        Number(day),
-        Number(hour),
-        Number(minute),
-        Number(second)
-    )
+    const until = untilOf(recurrence)
+    if (until === null) return null
     // An all-day event starts at 00:00 UTC of its day, so its date needs no zone
-    const slack = zone !== undefined || (all_day && found[4] === undefined) ? 0 : DAY
-    return until + slack + (ends - start)
+    const slack = until.kind === 'utc' || (all_day && until.kind === 'date') ? 0 : DAY
+    return until.ms + slack + (ends - start)
 }
