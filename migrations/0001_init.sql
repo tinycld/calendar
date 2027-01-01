@@ -4,6 +4,7 @@ CREATE TABLE "calendar_calendars" (
     "id" TEXT PRIMARY KEY NOT NULL,
     "color" TEXT,
     "description" TEXT,
+    "is_deleting" INTEGER NOT NULL DEFAULT 0 CONSTRAINT "ck_calendar_calendars_is_deleting" CHECK ("is_deleting" IN (0, 1)),
     "is_subscribed" INTEGER NOT NULL DEFAULT 0 CONSTRAINT "ck_calendar_calendars_is_subscribed" CHECK ("is_subscribed" IN (0, 1)),
     "name" TEXT NOT NULL,
     "owner" TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
@@ -107,6 +108,7 @@ CREATE TABLE "calendar_guests" (
 CREATE UNIQUE INDEX "ix_calendar_guests:event,email" ON "calendar_guests" ("event", "email");
 CREATE INDEX "ix_calendar_guests:user" ON "calendar_guests" ("user");
 CREATE INDEX "ix_calendar_guests:email" ON "calendar_guests" ("email");
+CREATE INDEX "ix_calendar_guests:calendar" ON "calendar_guests" ("calendar");
 CREATE INDEX "ix_calendar_guests:_seq" ON "calendar_guests" ("_seq");
 CREATE TABLE "calendar_members" (
     "id" TEXT PRIMARY KEY NOT NULL,
