@@ -46,6 +46,11 @@ describe.each([
         ['FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', april6, 'Custom repeat'],
         ['FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', april6, 'Custom repeat'],
         ['FREQ=DAILY;BYMONTH=1', april6, 'Custom repeat'],
+        ['FREQ=DAILY;BYDAY=MO,TU', april6, 'Weekly on Monday, Tuesday'],
+        ['FREQ=DAILY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR', april6, 'Custom repeat'],
+        ['FREQ=DAILY;INTERVAL=2;BYDAY=MO', april6, 'Custom repeat'],
+        ['FREQ=MONTHLY;BYDAY=-2FR', april6, 'Custom repeat'],
+        ['FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-2', april6, 'Custom repeat'],
         ['FREQ=HOURLY', april6, ''],
         ['', april6, ''],
     ])('%s', (rule, start, words) => {

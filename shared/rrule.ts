@@ -45,6 +45,8 @@ const PARTS = [
     'BYSETPOS',
     'WKST',
 ]
+// A rule that names each value of each part is shorter. The limit bounds the work of the parse
+const MAX_LENGTH = 10_000
 const UNTIL = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z)?)?$/
 const BYDAY = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/
 
@@ -96,15 +98,16 @@ function numbers(value: string | undefined, max: number): number[] | null {
 
 function byDays(value: string | undefined): ByDay[] | null {
     if (value === undefined) return []
-    // Each one time: a day that a rule names two times is one instance
-    const list = [...new Set(value.split(','))].map(item => {
+    const list = value.split(',').map(item => {
         const found = BYDAY.exec(item)
         if (found === null) return null
         const position = found[1] === undefined ? null : Number(found[1])
         if (position === 0 || Math.abs(position ?? 1) > 53) return null
         return { day: WEEKDAYS.indexOf(found[2] as Weekday), position }
     })
-    return list.every(item => item !== null) ? list : null
+    if (!list.every(item => item !== null)) return null
+    // Each one time, also `1MO` and `+1MO`: a day that a rule names two times is one instance
+    return [...new Map(list.map(item => [`${item.position}:${item.day}`, item])).values()]
 }
 
 // RFC 5545 gives a position only to a month or a year, and no day of a month to a week
@@ -126,6 +129,7 @@ function endOf(parts: Map<string, string>): Pick<Rule, 'count' | 'until'> | null
 
 /** Null for a rule that this app cannot show: it then shows only the first instance, and changes nothing of it. */
 export function parseRule(text: string): Rule | null {
+    if (text.length > MAX_LENGTH) return null
     const list = partsOf(text)
     const parts = new Map<string, string>()
     for (const [name, value] of list) {
