@@ -36,6 +36,8 @@ export interface Server {
     data: string
     pid: number
     spans: Span[]
+    /** The lines of the log at warn and error level, as the server writes them. */
+    warnings: string[]
     stop(): Promise<void>
 }
 
@@ -128,7 +130,9 @@ export async function startServer(data: string, more: string[] = []): Promise<Se
     )
     const spans: Span[] = []
     const exited = new Promise<void>(done => child.once('exit', () => done()))
+    const warnings: string[] = []
     createInterface({ input: child.stderr }).on('line', line => {
+        if (line.includes('"level":"WARN"') || line.includes('"level":"ERROR"')) warnings.push(line)
         const span = spanOf(line)
         if (span) spans.push(span)
     })
@@ -144,6 +148,7 @@ export async function startServer(data: string, more: string[] = []): Promise<Se
         data,
         pid: child.pid ?? 0,
         spans,
+        warnings,
         async stop() {
             child.kill('SIGTERM')
             await exited

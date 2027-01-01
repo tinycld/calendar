@@ -133,6 +133,7 @@ async function reminderJob(on: Session) {
         (SELECT id FROM calendar_events WHERE calendar = ?) AND at <= ?`
     // The rows are made due in one statement, so one minute of the schedule sees all of them
     const mark = on.server.spans.length
+    const warned = on.server.warnings.length
     query(
         on.server,
         `UPDATE calendar_event_reminders SET at = ? WHERE event IN
@@ -153,11 +154,17 @@ async function reminderJob(on: Session) {
         return isDone && runs > 0 && Date.now() - since > 2_000 ? true : undefined
     })
     say(`reminder job, ${due} due rows: ${jobLine(jobsAfter(on, mark, 'calendar.reminders'))}`)
-    const sent = query<{ n: number }>(
+    for (const run of jobsAfter(on, mark, 'calendar.reminders')) {
+        say(`  run: ${ms(run.ms)}, ${run.outcome}`)
+    }
+    const [unsent] = query<{ n: number }>(
         on.server,
-        `SELECT count(*) AS n FROM core_notifications WHERE type = 'calendar_reminder'`
-    )[0]?.n
-    say(`reminder notifications in the database: ${sent}`)
+        `SELECT count(*) AS n FROM calendar_events WHERE calendar = ? AND id NOT IN
+            (SELECT record_id FROM core_notifications WHERE type = 'calendar_reminder')`,
+        calendar
+    )
+    say(`  events with no reminder notification: ${unsent?.n}`)
+    for (const line of on.server.warnings.slice(warned)) say(`  log: ${line.slice(0, 700)}`)
 }
 
 /** Writes of private events, as many as the promise of one write, and the hooks of the events for each write. */
