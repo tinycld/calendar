@@ -152,8 +152,9 @@ describe('a rule of a person', () => {
         expect(await runsOf(viewer, goneOfViewer)).toEqual([])
     })
 
-    // The rules of the collection permit this person to read the event, so only the owners of the event say no
-    test('never starts for a member with the package level none', async () => {
+    // The read rules give such a person no event, so no rule of theirs starts. A removed event has no rule to ask, and
+    // core refuses that run
+    test('never acts for a member with the package level none', async () => {
         const admin = await clients.signIn('admin')
         const { owner, calendar, join } = await team(clients)
         const editor = await join('editor')
@@ -175,7 +176,16 @@ describe('a rule of a person', () => {
         await remove(owner, EVENTS, event.id)
 
         expect(await recordsOf(owner, ofOwner)).toEqual([event.id])
-        for (const rule of [added, moved, gone]) expect(await runsOf(editor, rule)).toEqual([])
+        for (const rule of [added, moved]) expect(await runsOf(editor, rule)).toEqual([])
+        expect(await runsOf(editor, gone)).toMatchObject([
+            {
+                matched: false,
+                error: 'The author of this rule has no access to the app of this rule now.',
+                // No value of the event
+                trigger_summary: {},
+                results: [],
+            },
+        ])
     })
 
     test('starts for a guest of the event, and not for a removed event of this guest', async () => {
