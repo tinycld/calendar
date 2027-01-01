@@ -292,35 +292,102 @@ describe('the calendar', () => {
         // A change of the role ends the socket, and a call does not wait for the next one
         const again = await clients.signInAgain(who)
         const call = (name: string, args: object) => again.connection.call(name, args)
+        const refused = { code: 'rejected', reason: 'guest_owner' }
         await expect(
             call('calendar.giveCalendar', { calendar: calendar.id, user: member.id })
-        ).rejects.toMatchObject(noAccess)
+        ).rejects.toMatchObject(refused)
         await expect(
             call('calendar.deleteCalendar', { calendar: calendar.id })
-        ).rejects.toMatchObject(noAccess)
+        ).rejects.toMatchObject(refused)
         const guest = await newGuest()
         expect(await guest.connection.call('calendar.openCalendars', null)).toEqual({ id: null })
         expect((await rows(guest, CALENDARS)).length).toBe(0)
     })
+})
 
-    test('a guest with full access who gives one away stays an editor', async () => {
-        const who = await clients.signIn('member')
-        await settleJobs(server)
-        const calendar = await insert(who, CALENDARS, calendarOf(who))
-        const member = await clients.signIn('member')
-        await insert(who, MEMBERS, memberOf(calendar, member, 'viewer'))
-        await demote(who)
-        await setAccess(who, 'full')
-        const again = await clients.signInAgain(who)
-        await again.connection.call('calendar.giveCalendar', {
+/** A member with an own calendar and a row `manager` in one of another person, who then becomes a guest. */
+async function demoted(level: 'full' | 'shared') {
+    const member = await clients.signIn('member')
+    await settleJobs(server)
+    const own = await insert(member, CALENDARS, calendarOf(member, { name: 'Own' }))
+    const theirs = await share(member, 'manager')
+    const ownEvent = await insert(member, EVENTS, eventIn(own))
+    const other = await clients.signIn('member')
+    const inOwn = await insert(member, MEMBERS, memberOf(own, other, 'viewer'))
+    const inTheirs = await theirs.join('viewer')
+    for (const calendar of [own, theirs.calendar]) {
+        await server.records.create(FEEDS, {
+            id: newId(),
             calendar: calendar.id,
-            user: member.id,
+            url: 'https://example.test/a.ics',
         })
-        expect(await stored(CALENDARS, calendar.id)).toMatchObject({ owner: member.id })
-        const left = await rows(member, MEMBERS)
-        expect(left.filter(row => row.calendar === calendar.id)).toMatchObject([
-            { user: who.id, role: 'editor' },
-        ])
+    }
+    await demote(member)
+    if (level === 'full') await setAccess(member, 'full')
+    // A change of the role ends the socket
+    const who = await clients.signInAgain(member)
+    const calendars = [
+        { calendar: own, event: ownEvent, other: other.id, membership: inOwn.id },
+        {
+            calendar: theirs.calendar,
+            event: theirs.event,
+            other: inTheirs.id,
+            membership: inTheirs.membership,
+        },
+    ]
+    return { who, calendars }
+}
+
+describe.each([
+    ['full', denied],
+    ['shared', noAccess],
+] as const)('a member who became a guest, with the grant %s', (level, refusal) => {
+    test('writes the events and invites in the own and in the managed calendar', async () => {
+        const { who, calendars } = await demoted(level)
+        for (const { calendar, event } of calendars) {
+            const made = await insert(who, EVENTS, eventIn(calendar, { visibility: 'private' }))
+            await change(who, event.id)
+            const person = await insert(who, GUESTS, guestOf(made, 'ann@example.test'))
+            await remove(who, GUESTS, person.id)
+            await remove(who, EVENTS, made.id)
+            expect(await stored(EVENTS, event.id)).toMatchObject({ title: 'Moved' })
+        }
+    })
+
+    test('manages neither calendar, and reads no feed', async () => {
+        const { who, calendars } = await demoted(level)
+        const third = await clients.signIn('member')
+        for (const { calendar, membership } of calendars) {
+            const { id } = calendar
+            for (const set of [{ name: 'Mine' }, { color: '#000000' }] as Row[]) {
+                await expect(update(who, CALENDARS, id, set)).rejects.toMatchObject(refusal)
+            }
+            await expect(remove(who, CALENDARS, id)).rejects.toMatchObject(refusal)
+            await expect(
+                insert(who, MEMBERS, memberOf(calendar, third, 'viewer'))
+            ).rejects.toMatchObject(refusal)
+            await expect(
+                update(who, MEMBERS, membership, { role: 'editor' })
+            ).rejects.toMatchObject(refusal)
+            await expect(remove(who, MEMBERS, membership)).rejects.toMatchObject(refusal)
+            expect(await stored(MEMBERS, membership)).toMatchObject({ role: 'viewer' })
+            expect(await stored(CALENDARS, id)).not.toMatchObject({ name: 'Mine' })
+        }
+        expect(await ids(who, FEEDS)).toEqual([])
+    })
+
+    test('neither gives nor deletes the own calendar', async () => {
+        const { who, calendars } = await demoted(level)
+        const [own] = calendars
+        const calendar = own?.calendar.id
+        const refused = { code: 'rejected', reason: 'guest_owner' }
+        await expect(
+            who.connection.call('calendar.giveCalendar', { calendar, user: own?.other })
+        ).rejects.toMatchObject(refused)
+        await expect(
+            who.connection.call('calendar.deleteCalendar', { calendar })
+        ).rejects.toMatchObject(refused)
+        expect(await stored(CALENDARS, String(calendar))).toMatchObject({ owner: who.id })
     })
 })
 

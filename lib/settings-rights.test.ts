@@ -58,8 +58,11 @@ describe('what a user can do in the settings of a calendar', () => {
         expect(rights).toEqual({ ...NOTHING, canLeave: true, hasOwnColor: true })
     })
 
-    test('a guest with no level has no control of a calendar of the time as a member', () => {
-        const viewer = { userId: 'ann', access: 'shared', isGuest: true } as const
+    test.each([
+        'shared',
+        'full',
+    ] as const)('a guest with the grant %s has no control of an own calendar from before', access => {
+        const viewer = { userId: 'ann', access, isGuest: true }
         expect(settingsRights(calendar, viewer)).toEqual(NOTHING)
     })
 

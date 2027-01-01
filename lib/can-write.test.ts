@@ -17,19 +17,24 @@ describe('canWrite', () => {
     })
 
     // `shared` is a guest with no level, who has only what another person shared
-    it('lets a guest with no level write by the role of a membership only', () => {
+    it('lets a guest with no level write by the role of a membership, or in an own calendar', () => {
         expect(canWrite(calendar, 'shared')).toBe(true)
         expect(canWrite({ ...calendar, role: 'manager' }, 'shared')).toBe(true)
         expect(canWrite({ ...calendar, role: 'viewer' }, 'shared')).toBe(false)
-        expect(canWrite({ ...calendar, group: 'mine', role: undefined }, 'shared')).toBe(false)
+        // From the time as a member: the guest is an editor of it
+        expect(canWrite({ ...calendar, group: 'mine', role: undefined }, 'shared')).toBe(true)
         expect(canWrite({ ...calendar, is_subscribed: true }, 'shared')).toBe(false)
     })
 
-    it('lets a guest with no level choose the color of a membership only', () => {
-        expect(canChangeColor({ membershipId: 'm1' }, 'shared')).toBe(true)
-        expect(canChangeColor({ membershipId: undefined }, 'shared')).toBe(false)
-        expect(canChangeColor({ membershipId: undefined }, 'full')).toBe(true)
-        expect(canChangeColor({ membershipId: 'm1' }, 'readonly')).toBe(false)
+    it('lets a guest choose the color of a membership only', () => {
+        const member = { membershipId: 'm1' }
+        const owner = { membershipId: undefined }
+        expect(canChangeColor(member, { grant: 'shared', isGuest: true })).toBe(true)
+        expect(canChangeColor(member, { grant: 'full', isGuest: true })).toBe(true)
+        expect(canChangeColor(owner, { grant: 'shared', isGuest: true })).toBe(false)
+        expect(canChangeColor(owner, { grant: 'full', isGuest: true })).toBe(false)
+        expect(canChangeColor(owner, { grant: 'full', isGuest: false })).toBe(true)
+        expect(canChangeColor(member, { grant: 'readonly', isGuest: false })).toBe(false)
     })
 
     it('refuses a subscribed calendar and one that is being deleted, also of the owner', () => {

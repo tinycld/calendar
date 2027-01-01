@@ -10,13 +10,17 @@ export function canWrite(
 ) {
     if (!calendar || (grant !== 'full' && grant !== 'shared')) return false
     if (calendar.is_subscribed || calendar.is_deleting) return false
-    // A calendar that such a guest owns is from the time as a member, and no share
-    if (grant === 'full' && calendar.group === 'mine') return true
+    // A guest owns a calendar only from the time as a member, and is then an editor of it
+    if (calendar.group === 'mine') return true
     return calendar.role === 'manager' || calendar.role === 'editor'
 }
 
-/** A member has an own color. The one of an owner is the color of the calendar, which such a guest cannot change. */
-export function canChangeColor(calendar: { membershipId?: string }, grant: string) {
-    if (grant === 'shared') return Boolean(calendar.membershipId)
-    return grant === 'full'
+/** A member has an own color. The one of an owner is the color of the calendar, which a guest cannot change. */
+export function canChangeColor(
+    calendar: { membershipId?: string },
+    { grant, isGuest }: { grant: string; isGuest: boolean }
+) {
+    if (grant !== 'full' && grant !== 'shared') return false
+    if (calendar.membershipId) return true
+    return grant === 'full' && !isGuest
 }

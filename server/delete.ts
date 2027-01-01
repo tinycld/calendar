@@ -57,7 +57,9 @@ async function deletePart(tx: Tx, deletion: Deletion, jobId: string): Promise<bo
     }
     const account = await tx.get('users', userId, { fields: ['role'] })
     const level = await packageAccessOf(tx, { id: userId }, 'calendar')
-    if (calendar.owner !== userId || level !== 'full' || !account?.role) {
+    // A guest deletes no calendar, also with full access
+    const isRefused = level !== 'full' || account?.role === 'guest'
+    if (calendar.owner !== userId || isRefused || !account?.role) {
         log.warn('calendar.delete', 'the person lost the right to delete the calendar', {
             calendar: id,
         })

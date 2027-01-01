@@ -12,11 +12,13 @@ import {
     signInAsCollaborator,
     TEST_COLLABORATOR_EMAIL,
     test,
+    watchSaves,
 } from '@tinycld/core/e2e-helpers'
 import {
     addGuest,
     answer,
     button,
+    drag,
     field,
     fillTimes,
     heading,
@@ -146,6 +148,53 @@ test('a guest who is a viewer reads, picks a color, and leaves', async ({
     await expect(dateLabel(page)).toBeVisible()
     await expect(calendarBox(page, 'Shared')).toHaveCount(0)
 })
+
+test('a guest changes the own color from the sidebar, and it stays', async ({
+    page,
+    seedClock,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    const guest = await newMemberOf(server, 'guest')
+    await share(server, guest, { role: 'viewer', day: seedDay(seedClock) })
+    const saves = watchSaves(page)
+    await signIn(page, guest, server.url)
+    const tomato = page.getByRole('button', { name: 'Tomato', exact: true })
+    await option(page, 'Shared').click()
+    await tomato.click()
+    await expect.poll(() => saves.length).toBe(1)
+
+    // full load: the color comes from the server again
+    await page.reload()
+    await expect(calendarBox(page, 'Shared')).toBeVisible()
+    await option(page, 'Shared').click()
+    await expect(tomato).toHaveAttribute('aria-pressed', 'true')
+})
+
+for (const { role, hours, result } of [
+    { role: 'viewer', hours: 0, result: 'changes nothing' },
+    { role: 'editor', hours: 1, result: 'moves the event' },
+] as const) {
+    test(`a drag by a guest who is a ${role} ${result}`, async ({
+        page,
+        seedClock,
+        startSecondServer,
+    }) => {
+        const server = await startSecondServer()
+        const guest = await newMemberOf(server, 'guest')
+        const day = seedDay(seedClock)
+        const { event } = await share(server, guest, { role, day })
+        const saves = watchSaves(page)
+        await signIn(page, guest, server.url)
+        await showView(page, 'Day')
+        await drag(page, blocks(page, 'Review'), { dy: 60 })
+        await expect.poll(() => saves.length).toBe(hours)
+        await openEvent(page, 'Review')
+
+        const stored = await server.records.get('calendar/events', event)
+        expect(stored?.start).toBe(Date.parse(`${day}T07:00:00Z`) + hours * HOUR)
+    })
+}
 
 test('a guest opens the link of an invitation and answers it', async ({
     page,

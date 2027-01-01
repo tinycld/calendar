@@ -11,11 +11,16 @@ const member = fields['calendar/members']
 type Context = Parameters<ShareCheck>[1]
 
 /**
- * A membership of this user as an editor or a manager, in a calendar that no feed fills. An owner has no arm: a guest
- * can own a calendar only from the time before they were a guest.
+ * The owner, or a membership of this user as an editor or a manager, in a calendar that no feed fills. A guest can own a
+ * calendar or have a row `manager` from the time as a member, and is then an editor of it.
  */
 async function isEditorOf(calendar: unknown, { user, db }: Context) {
     if (typeof calendar !== 'string') return false
+    const row = await db.get('calendar/calendars', calendar, {
+        fields: ['owner', 'is_subscribed'],
+    })
+    if (row?.is_subscribed !== false) return false
+    if (row.owner === user.id) return true
     const found = await db.find(MEMBERS, {
         where: and(
             eq(member.calendar, calendar),
@@ -25,9 +30,7 @@ async function isEditorOf(calendar: unknown, { user, db }: Context) {
         fields: ['role'],
         limit: 1,
     })
-    if (found.length === 0) return false
-    const row = await db.get('calendar/calendars', calendar, { fields: ['is_subscribed'] })
-    return row?.is_subscribed === false
+    return found.length > 0
 }
 
 const inEditedCalendar: ShareCheck = (row, context) => isEditorOf(row.calendar, context)

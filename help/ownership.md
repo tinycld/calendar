@@ -34,6 +34,7 @@ A guest of the organization with no set access to Calendar can use only the cale
 - The guest can change **Your color** and can leave the calendar.
 - The guest cannot make, change, give or delete a calendar, cannot share one, and cannot be a **Manager**.
 - A [rule](help://core:rules) of a guest does not run.
+- A member who becomes a guest is an **Editor** of each calendar that they own or managed, also with full access.
 
 An admin can set the access of a guest to **Read-only** or **None**. With full access, a guest can do what the role permits, but is never a Manager.
 

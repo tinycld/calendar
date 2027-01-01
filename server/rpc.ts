@@ -52,6 +52,9 @@ async function ownedCalendar(tx: Tx, caller: User, id: string) {
     if (calendar.owner !== caller.id) {
         throw reject('not_owner', 'Only the owner of the calendar can do this.')
     }
+    // With each level: a guest has no calendar of their own, also with one from the time as a member
+    const account = await tx.get('users', caller.id, { fields: ['role'] })
+    if (account?.role === 'guest') throw reject('guest_owner', 'A guest cannot do this.')
     await requirePackageWrite({ db: tx, reject }, caller, 'calendar')
     return calendar
 }
@@ -103,12 +106,9 @@ export const giveCalendar = rpc.define(
                 { owner: user, color: membership.color || calendar.color },
                 { record: false }
             )
-            // A guest with full access can own a calendar from before, and is never a manager
-            const own = await tx.get('users', ctx.user.id, { fields: ['role'] })
-            const role = own?.role === 'guest' ? 'editor' : 'manager'
             await tx.create(
                 MEMBERS,
-                { calendar: id, user: ctx.user.id, role, color: calendar.color },
+                { calendar: id, user: ctx.user.id, role: 'manager', color: calendar.color },
                 { record: false }
             )
         })

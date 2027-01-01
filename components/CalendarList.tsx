@@ -1,5 +1,6 @@
 import { useWorkspaceStore } from '@tinycld/core/client/lib/stores/workspace-store'
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
+import { useCurrentRole } from '@tinycld/core/client/lib/use-current-role'
 import { usePkgGrant } from '@tinycld/core/client/lib/use-pkg-access'
 import { useTouchTarget } from '@tinycld/core/client/lib/use-touch-target'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
@@ -26,6 +27,9 @@ export function CalendarList() {
     const toggle = useCalendarUIStore(s => s.toggleCalendar)
     const hideCalendars = useCalendarUIStore(s => s.hideCalendars)
     const grant = usePkgGrant('calendar')
+    const role = useCurrentRole()
+    // While the role loads, no color of a calendar is offered
+    const colorRights = { grant, isGuest: !role.isReady || role.isGuest }
     const changeColor = useColorChange()
     const deleting = useDeletingCalendars()
     const setDrawerOpen = useWorkspaceStore(s => s.setDrawerOpen)
@@ -52,7 +56,7 @@ export function CalendarList() {
             <CalendarMenu
                 name={calendar.name}
                 color={calendar.color}
-                canColor={canChangeColor(calendar, grant)}
+                canColor={canChangeColor(calendar, colorRights)}
                 onShowOnly={() => showOnly(calendar.id)}
                 onSettings={() => openSettings(calendar.id)}
                 onColorChange={color => changeColor(calendar, color)}

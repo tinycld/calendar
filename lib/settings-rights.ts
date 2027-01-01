@@ -6,7 +6,7 @@ interface Viewer {
     access: string
     /** The role of the membership. The owner has none */
     role?: Role | null
-    /** A guest of the organization is never a Manager, also with an old row `manager` */
+    /** A guest of the organization manages no calendar, also not an own one or with a row `manager` from before */
     isGuest?: boolean
 }
 
@@ -21,12 +21,12 @@ export function settingsRights(
     const canAct = access === 'full' && !calendar.is_deleting
     const isOwner = calendar.owner === userId
     const isMember = !isOwner && Boolean(role)
-    const ownsAnother = canAct && isOwner && !calendar.personal_for
+    const ownsAnother = canAct && isOwner && !isGuest && !calendar.personal_for
     // A member can also act on the own membership as a guest with no level
     const hasMembership = (access === 'full' || access === 'shared') && isMember
 
     return {
-        canEdit: canAct && (isOwner || (role === 'manager' && !isGuest)),
+        canEdit: canAct && !isGuest && (isOwner || role === 'manager'),
         canGive: ownsAnother,
         canDelete: ownsAnother,
         // Also while it is being deleted: a member need not wait for the end of that
