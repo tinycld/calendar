@@ -22,6 +22,7 @@ CREATE TABLE "calendar_event_reminders" (
     "at" INTEGER NOT NULL CONSTRAINT "ck_calendar_event_reminders_at" CHECK ("at" BETWEEN -8640000000000000 AND 8640000000000000),
     "event" TEXT NOT NULL REFERENCES "calendar_events"("id") ON DELETE CASCADE,
     "occurrence" INTEGER NOT NULL CONSTRAINT "ck_calendar_event_reminders_occurrence" CHECK ("occurrence" BETWEEN -8640000000000000 AND 8640000000000000),
+    "tried" INTEGER CONSTRAINT "ck_calendar_event_reminders_tried" CHECK ("tried" BETWEEN -8640000000000000 AND 8640000000000000),
     "_version" INTEGER NOT NULL DEFAULT 1,
     "_seq" INTEGER NOT NULL DEFAULT 0
 ) STRICT;

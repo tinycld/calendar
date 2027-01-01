@@ -326,8 +326,15 @@ describe('the busy copy', () => {
     test('the most private events of one write stay below the limit of the hook', async () => {
         const { owner, calendar, join } = await team(clients)
         const viewer = await join('viewer')
+        // With a reminder, which is one more row for each event
+        const start = Math.floor(Date.now() / HOUR) * HOUR + 24 * HOUR
         const all = Array.from({ length: MOST_PRIVATE_EVENTS_IN_A_WRITE }, () =>
-            eventIn(calendar, { visibility: 'private' })
+            eventIn(calendar, {
+                visibility: 'private',
+                start,
+                ends: start + HOUR,
+                reminder_minutes: 10,
+            })
         )
         await owner.connection.write(
             all.map(row => ({ op: 'insert' as const, collection: EVENTS, row }))
