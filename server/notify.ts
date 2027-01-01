@@ -290,10 +290,19 @@ hooks.beforeCommit(GUESTS, async ({ changes, db }) => {
     await recheck('record_id', left)
 })
 
-// One job for all deleted events of a write: a job of core for each one is too much for the hook
-jobs.define<{ events: string[] }>(WITHDRAW_JOB, async ({ payload }) => {
-    for (const id of payload.events) {
-        await notifications.withdrawNotifications({ collection: EVENTS, id })
+// One job for all deleted events of a write: a job of core for each one is too much for the hook. Most events never had
+// a notification, and core makes a job for each withdraw, so one query finds those that have one. A delivery that still
+// waits writes nothing: `canRead` of its kind finds no event
+jobs.define<{ events: string[] }>(WITHDRAW_JOB, async ({ payload, db }) => {
+    for (const ids of partsOf(payload.events)) {
+        const found = await db.aggregate('core/notifications', {
+            where: and(eq(notice.record_collection, EVENTS), inList(notice.record_id, ids)),
+            groupBy: ['record_id'],
+            measures: [{ fn: 'count', as: 'rows' }],
+        })
+        for (const { group } of found) {
+            await notifications.withdrawNotifications({ collection: EVENTS, id: String(group[0]) })
+        }
     }
 })
 
