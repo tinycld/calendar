@@ -2,6 +2,7 @@
 import { hooks, reject, type Tx } from 'ferrobase:server'
 import { and, eq } from '@ferrobase/client/filter'
 import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
+import { MOST_ROWS_DELETED_AT_ONCE } from '../shared/write-limits.ts'
 import { fields } from './ferrobase-fields.ts'
 
 const CALENDARS = 'calendar/calendars'
@@ -10,14 +11,6 @@ const event = fields['calendar/events']
 const guest = fields['calendar/guests']
 const DEFAULT_COLOR = '#3b82f6'
 
-/**
- * Interim for G199: the delete of a calendar removes its events and their guests in one transaction, and a
- * `beforeCommit` hook has a CPU limit that does not grow with the number of rows. So a direct delete takes at most this
- * number of rows, events (busy copies counted) and guests together, and `calendar.deleteCalendar` does a larger one in
- * parts. This bound goes at the pin that has the fix.
- */
-export const MOST_DELETED_AT_ONCE = 200
-
 export async function hasMoreThanAtOnce(
     db: Pick<Tx, 'find' | 'aggregate'>,
     id: string
@@ -25,14 +18,14 @@ export async function hasMoreThanAtOnce(
     const events = await db.find('calendar/events', {
         where: eq(event.calendar, id),
         fields: ['calendar'],
-        limit: MOST_DELETED_AT_ONCE + 1,
+        limit: MOST_ROWS_DELETED_AT_ONCE + 1,
     })
-    if (events.length > MOST_DELETED_AT_ONCE) return true
+    if (events.length > MOST_ROWS_DELETED_AT_ONCE) return true
     const [guests] = await db.aggregate('calendar/guests', {
         where: eq(guest.calendar, id),
         measures: [{ fn: 'count', as: 'rows' }],
     })
-    return events.length + Number(guests?.values.rows ?? 0) > MOST_DELETED_AT_ONCE
+    return events.length + Number(guests?.values.rows ?? 0) > MOST_ROWS_DELETED_AT_ONCE
 }
 
 export function personalCalendarKept() {

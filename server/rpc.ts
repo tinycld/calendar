@@ -89,6 +89,13 @@ export const giveCalendar = rpc.define(
             if (account.role === 'guest') {
                 throw reject('guest_owner', 'A guest cannot own a calendar.')
             }
+            // An owner with less cannot change, give away or delete the calendar
+            if ((await packageAccessOf(tx, { id: user }, 'calendar')) !== 'full') {
+                throw reject(
+                    'new_owner_no_access',
+                    'This person does not have full access to Calendar. An admin can change the access.'
+                )
+            }
             await tx.delete(MEMBERS, membership.id)
             // Each person keeps their color: the one of the owner is in the calendar, each other one in the membership
             await tx.update(

@@ -1,5 +1,5 @@
 import { hooks } from 'ferrobase:server'
-import { auditCollection } from '@tinycld/core/server/audit'
+import { type AuditHooks, auditCollection } from '@tinycld/core/server/audit'
 
 // An owner or an admin of the organization reads the log, and cannot read a calendar where they are no member. So the
 // log says that a change happened, by whom and when, and has no label and no content. Each new field with content goes in
@@ -8,7 +8,20 @@ auditCollection({ hooks }, 'calendar/calendars', { label: [], redact: ['name', '
 
 auditCollection({ hooks }, 'calendar/members', { label: [] })
 
-auditCollection({ hooks }, 'calendar/events', {
+// A busy copy is a derived row, and the entry of its event says what happened. An entry for each copy doubles the audit
+// work of a write of private events, which has a time limit (G199)
+const withoutCopies: AuditHooks = {
+    beforeCommit: (_address, run) =>
+        hooks.beforeCommit('calendar/events', ({ changes, user, db }) =>
+            run({
+                changes: changes.filter(({ record, old }) => !(record ?? old)?.is_busy_copy),
+                user,
+                db,
+            })
+        ),
+}
+
+auditCollection({ hooks: withoutCopies }, 'calendar/events', {
     label: [],
     redact: [
         'title',
