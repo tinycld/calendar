@@ -3,11 +3,18 @@ import { type AdminDb, cron, hooks, jobs, log, type Tx } from 'ferrobase:server'
 import { and, eq, gt, inList, lte, or } from '@ferrobase/client/filter'
 // By the package name: the app imports these files too, and a relative import would make them server code
 import { eventPath, titleOf } from '@tinycld/calendar/shared/links'
-import { nextReminder, reminderBody } from '@tinycld/calendar/shared/next-reminder'
+import {
+    NOT_COMPUTED,
+    nextReminder,
+    nextReminderWithin,
+    type Reminder,
+    reminderBody,
+} from '@tinycld/calendar/shared/next-reminder'
 import { utcClock } from '@tinycld/calendar/shared/zone-clock'
 import { fields } from './ferrobase-fields.ts'
 import { audienceOf, notifications } from './notify.ts'
 import { partsOf } from './parts.ts'
+import { stillReaders } from './readers.ts'
 
 const EVENTS = 'calendar/events'
 const REMINDERS = 'calendar/event_reminders'
@@ -21,6 +28,18 @@ const RUN_BUDGET_MS = 5_000
 const LATE_MS = 10 * 60_000
 /** The fields of an event that move its reminder. */
 const TIMING = ['start', 'recurrence', 'reminder_minutes', 'all_day', 'timezone'] as const
+/** The `occurrence` of a row whose next reminder is not computed yet. The job computes it, from the `at` of the row. */
+const PENDING = 0
+/**
+ * The work of the walks of one write, of all its events together (`Work` of `shared/recurrence.ts`). The hook has 100 ms
+ * for all hooks of the events, and the limit does not grow with the rows of a write (G199). With this number, a write of
+ * 100 events whose walks use all of it passed 20 of 20 times at a limit of 25 ms: a margin of 4 for a slow server. An
+ * event of a simple rule uses about 6, so 500 of them fit. Measure it again before you make it larger.
+ */
+const MOST_WALK_WORK = 3_000
+
+const rowOf = (next: Reminder | typeof NOT_COMPUTED, from: number) =>
+    next === NOT_COMPUTED ? { at: from, occurrence: PENDING } : next
 
 type Write = Parameters<AdminDb['batch']>[0][number]
 
@@ -47,12 +66,14 @@ hooks.beforeCommit(EVENTS, async ({ changes, db }) => {
     }
 
     const now = Date.now()
+    const work = { left: MOST_WALK_WORK }
     const writes = moved.flatMap<Write>(({ id, record }) => {
-        const next = nextReminder(record, now, clock)
+        const next = nextReminderWithin(record, now, clock, work)
         const row = rows.get(id)
         if (next === null) return row ? [{ delete: REMINDERS, id: row }] : []
-        if (row) return [{ update: REMINDERS, id: row, set: next }]
-        return [{ create: REMINDERS, record: { event: id, ...next } }]
+        const values = rowOf(next, now)
+        if (row) return [{ update: REMINDERS, id: row, set: values }]
+        return [{ create: REMINDERS, record: { event: id, ...values } }]
     })
     if (writes.length > 0) await db.batch(writes)
 })
@@ -69,7 +90,18 @@ interface Due extends Place {
 
 const eventOf = (db: Pick<Tx, 'get'>, id: string) =>
     db.get(EVENTS, id, {
-        fields: ['title', 'start', 'ends', 'all_day', 'recurrence', 'timezone', 'reminder_minutes'],
+        fields: [
+            'title',
+            'start',
+            'ends',
+            'all_day',
+            'recurrence',
+            'timezone',
+            'reminder_minutes',
+            'calendar',
+            'created_by',
+            'visibility',
+        ],
     })
 
 /**
@@ -87,9 +119,12 @@ async function send(db: AdminDb, { id, at, event, occurrence }: Due, now: number
             const found = await eventOf(tx, event)
             if (found === null) return
             const minutes = found.reminder_minutes
-            if (people.length > 0 && minutes) {
+            // The event and its calendar can have changed since the read of the audience
+            const readers =
+                people.length > 0 ? await stillReaders(tx, event, found, people) : people
+            if (readers.length > 0 && minutes) {
                 await notifications.notifyUsers(
-                    people,
+                    readers,
                     {
                         type: 'calendar_reminder',
                         title: titleOf(found.title),
@@ -102,11 +137,33 @@ async function send(db: AdminDb, { id, at, event, occurrence }: Due, now: number
             }
             // After this instance, and not one that is too late to send
             const after = Math.max(occurrence - (minutes ?? 0) * 60_000 + 1, now - LATE_MS)
-            const next = nextReminder(found, after, clock)
+            const next = nextReminderWithin(found, after, clock, { left: MOST_WALK_WORK })
+            if (next === null) await tx.delete(REMINDERS, id)
+            else await tx.update(REMINDERS, id, rowOf(next, after), { record: false })
+        },
+        { key: `reminder-${id}-${at}` }
+    )
+}
+
+/**
+ * Computes the next reminder of a row that a write left as `PENDING`. The walk can be long, so it runs outside the
+ * transaction, and the transaction writes only when the row and the times of the event are still the same.
+ */
+async function compute(db: AdminDb, { id, at, event }: Due, now: number) {
+    const found = await eventOf(db, event)
+    if (found === null) return
+    // From the time of the write, so a reminder that came due since then is not lost
+    const next = nextReminder(found, Math.max(at, now - LATE_MS), clock)
+    await db.transaction(
+        async tx => {
+            const row = await tx.get(REMINDERS, id, { fields: ['at', 'occurrence'] })
+            if (row === null || row.at !== at || row.occurrence !== PENDING) return
+            const current = await eventOf(tx, event)
+            if (current === null || TIMING.some(field => current[field] !== found[field])) return
             if (next === null) await tx.delete(REMINDERS, id)
             else await tx.update(REMINDERS, id, next, { record: false })
         },
-        { key: `reminder-${id}-${at}` }
+        { key: `compute-${id}-${at}` }
     )
 }
 
@@ -136,9 +193,9 @@ jobs.define<Place | null>(JOB, async ({ payload, db }) => {
     for (const row of rows) {
         if (last !== null && Date.now() >= end) break
         try {
-            await send(db, row, now)
+            await (row.occurrence === PENDING ? compute : send)(db, row, now)
         } catch (error) {
-            log.warn('calendar.reminders', 'a reminder was not sent', {
+            log.warn('calendar.reminders', 'a reminder was not computed or not sent', {
                 event: row.event,
                 error: error instanceof Error ? error.message : String(error),
             })

@@ -177,6 +177,76 @@ function periodOfDay(rule: Rule, anchor: Anchor, day: number) {
     return Math.max(0, Math.floor(periods[rule.freq] / rule.interval))
 }
 
+/** The work that walks may still do, about one unit for each day that they look at. The walks of one write share it. */
+export interface Work {
+    left: number
+}
+
+// A large `BYDAY` or `BYSETPOS` of a hostile rule makes each period cost more
+function periodCost(rule: Rule, anchor: Anchor): number {
+    const perDay = Math.max(1, rule.byDay.length)
+    const isChosen = rule.byDay.length > 0 || rule.byMonthDay.length > 0
+    const perMonth = isChosen ? 31 * perDay : 1
+    const months = rule.freq === 'YEARLY' ? yearlyMonths(rule, anchor) : []
+    const days = {
+        DAILY: perDay,
+        WEEKLY: perDay,
+        MONTHLY: perMonth,
+        YEARLY: months === null ? 366 * perDay : months.length * perMonth,
+    }
+    return days[rule.freq] + rule.bySetPos.length
+}
+
+function spend(work: Work | undefined, cost: number) {
+    if (work === undefined) return true
+    if (cost > work.left) return false
+    work.left -= cost
+    return true
+}
+
+/** The number of periods after which the periods have the same numbers of instances again. Null: there is none. */
+function cycleOf(rule: Rule, anchor: Anchor): number | null {
+    if (rule.byMonth.length || rule.byMonthDay.length || rule.bySetPos.length) return null
+    // The weekday of the day `k * interval` comes again after 7 periods
+    if (rule.freq === 'DAILY') return rule.byDay.length ? 7 : 1
+    // Each week after the first has each weekday of the rule
+    if (rule.freq === 'WEEKLY') return 1
+    if (rule.byDay.length) return null
+    // Each month has one of the days 1 to 28, and each year has each date but 29 February
+    if (rule.freq === 'MONTHLY') return anchor.wall.day <= 28 ? 1 : null
+    return anchor.wall.month === 2 && anchor.wall.day === 29 ? null : 1
+}
+
+interface Place {
+    /** The period to walk next */
+    k: number
+    /** The instances before it, the start included */
+    count: number
+}
+
+const START_PLACE: Place = { k: 0, count: 1 }
+
+/**
+ * A rule with `COUNT` must know how many instances are before the range. This counts the whole cycles of periods before
+ * `day` by arithmetic, and no more than `COUNT` permits. The walk reads the rest. Null: no work is left for it.
+ */
+function jumpTo(rule: Rule, anchor: Anchor, day: number, work?: Work): Place | null {
+    const cycle = cycleOf(rule, anchor)
+    if (rule.count === null || cycle === null) return START_PLACE
+    // Period 0 has days before the start, so the cycles count from period 1
+    const cycles = Math.floor((periodOfDay(rule, anchor, day) - 1) / cycle)
+    if (cycles <= 0) return START_PLACE
+    if (!spend(work, (cycle + 1) * periodCost(rule, anchor))) return null
+    const instancesOf = (k: number) =>
+        PERIODS[rule.freq](rule, anchor, k).days.filter(found => found > anchor.day).length
+    const first = instancesOf(0)
+    const perCycle = daysFrom(1, cycle + 1).reduce((sum, k) => sum + instancesOf(k), 0)
+    const room = rule.count - 1 - first
+    if (room < 0) return START_PLACE
+    const full = perCycle === 0 ? cycles : Math.min(cycles, Math.floor(room / perCycle))
+    return { k: 1 + full * cycle, count: 1 + first + full * perCycle }
+}
+
 interface Walk {
     anchor: Anchor
     instantOf: (day: number) => number
@@ -191,18 +261,27 @@ function isAfterUntil(day: number, { ms, kind }: Until, { anchor, instantOf }: W
     return instantOf(day) > ms
 }
 
+interface Walked {
+    occurrences: Occurrence[]
+    /** The periods that the walk read */
+    steps: number
+    /** The walk stopped at the end of its `work`, so instances can be missing */
+    isCut?: boolean
+}
+
 /**
- * The instances of `event` that touch `range`, and the number of periods that the walk read. The walk is in wall time of
- * the zone, and changes to an instant at the end: so an event keeps its local time over a change of the clocks. An
- * all-day event walks in UTC days. The start is always the first instance, also when the rule does not name its day.
+ * The instances of `event` that touch `range`. The walk is in wall time of the zone, and changes to an instant at the
+ * end: so an event keeps its local time over a change of the clocks. An all-day event walks in UTC days. The start is
+ * always the first instance, also when the rule does not name its day.
  */
 export function walk(
     event: SeriesEvent,
     range: TimeRange,
     clock: ZoneClock,
     calendarZone?: string | null,
-    most = MAX_INSTANCES
-): { occurrences: Occurrence[]; steps: number } {
+    most = MAX_INSTANCES,
+    work?: Work
+): Walked {
     const zone = event.all_day ? 'UTC' : zoneFor(clock, event.timezone, calendarZone)
     const anchor = anchorOf(clock.toWall(event.start, zone))
     const length = event.ends - event.start
@@ -229,10 +308,16 @@ export function walk(
     // One day of margin at each side: a wall day is at most one day from its UTC day
     const firstNear = dayOfInstant(range.start - length) - 1
     const lastNear = dayOfInstant(range.ends) + 1
-    let count = 1
-    let k = rule.count === null ? periodOfDay(rule, anchor, firstNear) : 0
+    const place =
+        rule.count === null
+            ? { k: periodOfDay(rule, anchor, firstNear), count: 1 }
+            : jumpTo(rule, anchor, firstNear, work)
+    if (place === null) return { occurrences, steps, isCut: true }
+    let { k, count } = place
+    const cost = periodCost(rule, anchor)
 
     for (; steps < MAX_PERIODS; k++) {
+        if (!spend(work, cost)) return { occurrences, steps, isCut: true }
         const period = PERIODS[rule.freq](rule, anchor, k)
         // `!(<=)` also stops at a date that is too far for `Date`
         if (!(period.from <= lastNear)) break

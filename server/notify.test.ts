@@ -182,6 +182,28 @@ describe('a new guest', () => {
     })
 })
 
+test('a person with the package level none gets no invitation', async () => {
+    const admin = await clients.signIn('admin')
+    const { owner, calendar, event } = await team(clients)
+    const other = await clients.signIn('member')
+    await insert(admin, 'core/org_pkg_access', {
+        id: newId(),
+        user: other.id,
+        pkg: 'calendar',
+        access: 'none',
+    })
+    await insert(owner, MEMBERS, memberOf(calendar, other, 'editor'))
+    await insert(owner, GUESTS, await guestFor(event, other))
+    await settleJobs(server)
+
+    const found = withDatabase(database =>
+        database
+            .prepare('SELECT count(*) AS rows FROM core_notifications WHERE user = ?')
+            .get(other.id)
+    )
+    expect(Number(found?.rows)).toBe(0)
+})
+
 test('a person who switched a type off gets none of it', async () => {
     const owner = await clients.signIn('member')
     const other = await clients.signIn('member')

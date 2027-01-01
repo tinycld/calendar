@@ -150,6 +150,32 @@ describe('a rule of a person', () => {
         expect(await runsOf(viewer, goneOfViewer)).toEqual([])
     })
 
+    // The rules of the collection permit this person to read the event, so only the owners of the event say no
+    test('never starts for a member with the package level none', async () => {
+        const admin = await clients.signIn('admin')
+        const { owner, calendar, join } = await team(clients)
+        const editor = await join('editor')
+        await insert(admin, 'core/org_pkg_access', {
+            id: newId(),
+            user: editor.id,
+            pkg: 'calendar',
+            access: 'none',
+        })
+        const added = await makeRule(editor, 'event-added')
+        const moved = await makeRule(editor, 'event-rescheduled')
+        const gone = await makeRule(editor, 'event-removed')
+        const ofOwner = await makeRule(owner, 'event-removed')
+
+        const event = await insert(owner, EVENTS, eventIn(calendar))
+        await settleJobs(server)
+        await update(owner, EVENTS, event.id, { start: event.start + 1, ends: event.ends + 1 })
+        await settleJobs(server)
+        await remove(owner, EVENTS, event.id)
+
+        expect(await recordsOf(owner, ofOwner)).toEqual([event.id])
+        for (const rule of [added, moved, gone]) expect(await runsOf(editor, rule)).toEqual([])
+    })
+
     test('starts for a guest of the event, and not for a removed event of this guest', async () => {
         const { owner, calendar, join } = await team(clients)
         const editor = await join('editor')
@@ -433,6 +459,30 @@ describe('the action that makes an event', () => {
         ])
         expect(await madeIn(member, work.id)).toEqual([])
         expect((await rows(member, CALENDARS)).map(row => row.id)).toEqual([work.id])
+    })
+
+    // No event of the package starts a rule of such a person, so this one runs by hand
+    test('a person with the level none gets a skipped action and no event', async () => {
+        const member = await clients.signIn('member')
+        const personal = await personalOf(member)
+        const admin = await clients.signIn('admin')
+        await insert(admin, 'core/org_pkg_access', {
+            id: newId(),
+            user: member.id,
+            pkg: 'calendar',
+            access: 'none',
+        })
+        const rule = await makeRule(member, 'event-added', {
+            trigger_ref: 'core:manual',
+            actions: [createEvent()],
+        })
+
+        await member.connection.call('core.automationRun' as never, { ruleId: rule } as never)
+
+        expect(await resultOf(member, rule)).toMatchObject([
+            { status: 'skipped', message: 'You do not have access to Calendar.' },
+        ])
+        expect(await eventsOf(member, personal.id)).toEqual([])
     })
 
     test('a rule of the organization writes into the calendar of its author, who is the creator', async () => {

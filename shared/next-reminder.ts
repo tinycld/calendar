@@ -1,5 +1,5 @@
 import { eventPath, titleOf } from './links.ts'
-import { expand, type SeriesEvent, walk } from './recurrence.ts'
+import { expand, type SeriesEvent, type Work, walk } from './recurrence.ts'
 import { parseRule } from './rrule.ts'
 import type { ZoneClock } from './zone-clock.ts'
 
@@ -7,8 +7,8 @@ const MINUTE = 60_000
 // A series has no reminder when its next instance is further away than this. It also ends the walk of a rule that names
 // no day at all
 const HORIZON = 10 * 366 * 86_400_000
-// A rule with `COUNT` is walked from its start, which a person chooses. An older series has no reminder, so that the walk
-// stays short: server code runs it inside the limit of a hook
+// A rule with `COUNT` that cannot be counted by arithmetic is walked from its start, which a person chooses. An older
+// series with `COUNT` has no reminder, so that the walk has an end
 const MOST_COUNTED_AGE = 50 * 366 * 86_400_000
 
 export interface ReminderEvent extends SeriesEvent {
@@ -27,6 +27,9 @@ export const leadOf = (minutes: number | null) => (minutes && minutes > 0 ? minu
 
 export const reminderBody = (minutes: number) => `Starts in ${minutes} minutes`
 
+/** The bound of work was too small to say what the next reminder is. */
+export const NOT_COMPUTED = 'not_computed'
+
 /** The first reminder at or after `after`. Null when there is none. */
 export function nextReminder(
     event: ReminderEvent,
@@ -34,6 +37,19 @@ export function nextReminder(
     clock: ZoneClock,
     calendarZone?: string | null
 ): Reminder | null {
+    const unbounded = { left: Number.POSITIVE_INFINITY }
+    const found = nextReminderWithin(event, after, clock, unbounded, calendarZone)
+    return found === NOT_COMPUTED ? null : found
+}
+
+/** As `nextReminder`, with at most the work that is left in `work`. */
+export function nextReminderWithin(
+    event: ReminderEvent,
+    after: number,
+    clock: ZoneClock,
+    work: Work,
+    calendarZone?: string | null
+): Reminder | null | typeof NOT_COMPUTED {
     const lead = leadOf(event.reminder_minutes)
     if (lead === 0) return null
     const from = after + lead
@@ -43,9 +59,12 @@ export function nextReminder(
     if (isCounted && from - event.start > MOST_COUNTED_AGE) return null
     // With no length, the walk gives only instances that start at or after `from`, and it stops at the first one
     const range = { start: from, ends: Math.max(from, event.start) + HORIZON }
-    const { occurrences } = walk({ ...event, ends: event.start }, range, clock, calendarZone, 1)
+    const series = { ...event, ends: event.start }
+    const { occurrences, isCut } = walk(series, range, clock, calendarZone, 1, work)
+    // An instance that the walk found is the first one, also when the work ended after it
     const [first] = occurrences
-    return first ? reminderOf(first.start) : null
+    if (first) return reminderOf(first.start)
+    return isCut ? NOT_COMPUTED : null
 }
 
 export interface PageEvent extends ReminderEvent {

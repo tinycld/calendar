@@ -1,26 +1,28 @@
 // Who hears of a calendar and of an event, and the notifications of a new member and a new guest
 import { can, hooks, jobs, log, newId, push, type ReadDb } from 'ferrobase:server'
-import { and, eq, inList, isNull, not } from '@ferrobase/client/filter'
+import { and, eq, gt, inList } from '@ferrobase/client/filter'
 import { CALENDAR_PATH, eventPath, titleOf } from '@tinycld/calendar/shared/links'
 import { bindNotifications } from '@tinycld/core/server/notify'
 import { provideNotificationKinds, type Reader } from '@tinycld/core/server/notify/registry'
+import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
 import { fields } from './ferrobase-fields.ts'
-import { allOf, partsOf } from './parts.ts'
+import { partsOf } from './parts.ts'
+import { type EventReaders, guestUsersOf, membersWhoRead, openCalendar } from './readers.ts'
 
 const CALENDARS = 'calendar/calendars'
 const MEMBERS = 'calendar/members'
 const EVENTS = 'calendar/events'
 const GUESTS = 'calendar/guests'
-const member = fields['calendar/members']
 const event = fields['calendar/events']
-const guest = fields['calendar/guests']
 const account = fields.users
+const notice = fields['core/notifications']
 const INVITE_JOB = 'calendar.invite'
 const WITHDRAW_JOB = 'calendar.withdraw'
-/** The most rows of one read of members or guests. */
-const MOST_ROWS = 10_000
+const LOST_JOB = 'calendar.lost-access'
 /** The most ids of one job. */
 const JOB_PART = 200
+/** The most notifications of one run of the job that asks who lost the access. */
+const NOTICE_PAGE = 100
 
 export const notifications = bindNotifications({ jobs, log, newId, push }, 'calendar')
 
@@ -33,57 +35,10 @@ const canRead = <A extends typeof CALENDARS | typeof EVENTS>(
     id: string
 ) => can(reader, 'read', collection, { id } as Readable<A>)
 
-/** A calendar that takes notifications: one that is there and is not being deleted. */
-async function openCalendar(db: ReadDb, id: string) {
-    const found = await db.get(CALENDARS, id, { fields: ['owner', 'name', 'is_deleting'] })
-    return found === null || found.is_deleting ? null : found
-}
-
-async function membersOf(db: ReadDb, calendar: string, only?: string) {
-    const ofCalendar = eq(member.calendar, calendar)
-    const found = await db.find(MEMBERS, {
-        where: only === undefined ? and(ofCalendar) : and(ofCalendar, eq(member.user, only)),
-        fields: ['user', 'role'],
-        limit: MOST_ROWS,
-    })
-    return allOf(found, MOST_ROWS)
-}
-
-async function guestUsersOf(db: ReadDb, eventId: string, only?: string) {
-    const ofEvent = eq(guest.event, eventId)
-    const found = await db.find(GUESTS, {
-        where:
-            only === undefined
-                ? and(ofEvent, not(isNull(guest.user)))
-                : and(ofEvent, eq(guest.user, only)),
-        fields: ['user'],
-        limit: MOST_ROWS,
-    })
-    return allOf(found, MOST_ROWS).flatMap(row => (row.user ? [row.user] : []))
-}
-
-/** The values of an event that say who reads it. */
-export interface EventReaders {
-    calendar: string
-    created_by?: string | null
-    visibility?: string
-}
-
-/** The owner and the members of the calendar who read such an event, as the read rule of `events` says. */
-async function membersWhoRead(db: ReadDb, event: EventReaders, only?: string): Promise<string[]> {
-    const calendar = await openCalendar(db, event.calendar)
-    if (calendar === null) return []
-    const isPrivate = event.visibility === 'private'
-    const members = await membersOf(db, event.calendar, only)
-    return [
-        calendar.owner,
-        ...members
-            .filter(row => !isPrivate || row.role !== 'viewer' || row.user === event.created_by)
-            .map(row => row.user),
-    ]
-}
-
-/** Those of the people who can sign in. With `only`, at most this one. */
+/**
+ * Those of the people who can sign in and whose level in the package is not `none`: that level refuses the reads of
+ * calendar data, so no title and no time go to such a person. With `only`, at most this one.
+ */
 async function activeOf(db: ReadDb, people: readonly string[], only?: string) {
     const candidates = [...new Set(people)].filter(id => only === undefined || id === only)
     const active: { id: string; role: string }[] = []
@@ -94,7 +49,9 @@ async function activeOf(db: ReadDb, people: readonly string[], only?: string) {
             limit: ids.length,
         })
         for (const { id, role, disabled, deleted } of accounts) {
-            if (!disabled && !deleted && role !== undefined) active.push({ id, role })
+            if (disabled || deleted || role === undefined) continue
+            if ((await packageAccessOf(db, { id }, 'calendar')) !== 'none')
+                active.push({ id, role })
         }
     }
     return active
@@ -133,6 +90,8 @@ export async function audienceOfRemoved(db: ReadDb, event: EventReaders): Promis
     return (await activeOf(db, members)).map(({ id }) => id)
 }
 
+const mayHear = async (db: ReadDb, userId: string) => (await activeOf(db, [userId])).length > 0
+
 const ofEvent = {
     package: 'calendar',
     access: 'record',
@@ -148,7 +107,9 @@ provideNotificationKinds('calendar', [
         access: 'record',
         isMutable: true,
         canRead: async (reader, { id }, db) =>
-            (await openCalendar(db, id)) !== null && canRead(reader, CALENDARS, id),
+            (await openCalendar(db, id)) !== null &&
+            (await mayHear(db, reader.id)) &&
+            canRead(reader, CALENDARS, id),
     },
     { type: 'calendar_event_invite', ...ofEvent },
     { type: 'calendar_reminder', ...ofEvent },
@@ -163,7 +124,7 @@ async function inviteMember(db: ReadDb, id: string) {
     const row = await db.get(MEMBERS, id, { fields: ['calendar', 'user', 'role'] })
     if (row === null) return
     const calendar = await openCalendar(db, row.calendar)
-    if (calendar === null) return
+    if (calendar === null || !(await mayHear(db, row.user))) return
     await notifications.notifyUsers(
         [row.user],
         {
@@ -184,6 +145,7 @@ async function inviteGuest(db: ReadDb, id: string) {
         fields: ['title', 'start', 'created_by', 'is_busy_copy'],
     })
     if (found === null || found.is_busy_copy || found.created_by === row.user) return
+    if (!(await mayHear(db, row.user))) return
     await notifications.notifyUsers(
         [row.user],
         {
@@ -222,6 +184,48 @@ function byRecord(rows: readonly { record: string; user: string }[]) {
     return users
 }
 
+interface Recheck {
+    /** Which column of the notifications has `ids`. */
+    by: 'user' | 'record_id'
+    ids: string[]
+    /** The last notification that an earlier run looked at. */
+    after: string | null
+}
+
+// The notifications about events of these people, or about these events: a person who may not read the event now loses
+// them. It asks for the access of now, so a guest and a person who got the access back keep theirs
+jobs.define<Recheck>(LOST_JOB, async ({ payload, db }) => {
+    const { by, ids, after } = payload
+    const ofIds = by === 'user' ? inList(notice.user, ids) : inList(notice.record_id, ids)
+    const ofEvents = and(eq(notice.record_collection, EVENTS), ofIds)
+    const found = await db.find('core/notifications', {
+        where: after === null ? ofEvents : and(ofEvents, gt(notice.id, after)),
+        orderBy: [{ field: 'id', direction: 'asc' }],
+        fields: ['user', 'record_id'],
+        limit: NOTICE_PAGE,
+    })
+    const lost: { record: string; user: string }[] = []
+    for (const { user, record_id } of found) {
+        if (record_id && (await audienceOf(db, record_id, user)).length === 0) {
+            lost.push({ record: record_id, user })
+        }
+    }
+    for (const [id, users] of byRecord(lost)) {
+        await notifications.withdrawNotifications({ collection: EVENTS, id }, [...new Set(users)])
+    }
+    const last = found.at(-1)
+    if (found.length === NOTICE_PAGE && last) {
+        await jobs.enqueue(LOST_JOB, { by, ids, after: last.id })
+    }
+})
+
+async function recheck(by: Recheck['by'], ids: readonly string[]) {
+    // One part is one list of the filter
+    for (const part of partsOf([...new Set(ids)])) {
+        await jobs.enqueue(LOST_JOB, { by, ids: part, after: null })
+    }
+}
+
 hooks.beforeCommit(MEMBERS, async ({ changes, user }) => {
     // A person who adds the own row hears nothing: the owner who gives a calendar away stays as a manager
     const added = changes.flatMap(({ id, record, old }) =>
@@ -234,6 +238,10 @@ hooks.beforeCommit(MEMBERS, async ({ changes, user }) => {
     for (const [id, users] of byRecord(removed)) {
         await notifications.withdrawNotifications({ collection: CALENDARS, id }, users)
     }
+    await recheck(
+        'user',
+        removed.map(row => row.user)
+    )
 })
 
 hooks.beforeCommit(GUESTS, async ({ changes, db }) => {
@@ -278,6 +286,15 @@ hooks.beforeCommit(EVENTS, async ({ changes }) => {
         const events = deleted.slice(start, start + JOB_PART)
         await jobs.enqueue(WITHDRAW_JOB, { events })
     }
+    const hidden = changes.flatMap(({ id, record, old }) =>
+        record?.visibility === 'private' &&
+        old !== null &&
+        old.visibility !== 'private' &&
+        !record.is_busy_copy
+            ? [id]
+            : []
+    )
+    await recheck('record_id', hidden)
 })
 
 hooks.beforeCommit(CALENDARS, async ({ changes }) => {

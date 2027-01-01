@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import { nextReminder, type ReminderEvent, remindersBetween } from './next-reminder.ts'
+import {
+    NOT_COMPUTED,
+    nextReminder,
+    nextReminderWithin,
+    type ReminderEvent,
+    remindersBetween,
+} from './next-reminder.ts'
 import { utcClock } from './zone-clock.ts'
 
 const MINUTE = 60_000
@@ -71,6 +77,48 @@ describe('the next reminder', () => {
     test('a day that no month has gives no reminder', () => {
         const recurrence = 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30'
         expect(next({ recurrence }, START)).toBeNull()
+    })
+})
+
+describe('the next reminder with a bound of work', () => {
+    const within = (values: Partial<ReminderEvent>, after: number, left: number) =>
+        nextReminderWithin(event(values), after, utcClock, { left })
+
+    test('a rule that must walk above the bound is not computed', () => {
+        const recurrence = 'FREQ=MONTHLY;BYDAY=MO;COUNT=9999'
+        const later = START + 3000 * DAY
+        expect(within({ recurrence }, later, 100)).toBe(NOT_COMPUTED)
+        expect(within({ recurrence }, later, 1_000_000)).toEqual(
+            nextReminder(event({ recurrence }), later, utcClock)
+        )
+    })
+
+    test('the events of one write share the bound', () => {
+        const work = { left: 400 }
+        const found = () =>
+            nextReminderWithin(
+                event({ recurrence: 'FREQ=MONTHLY;BYDAY=MO' }),
+                START + DAY,
+                utcClock,
+                work
+            )
+        expect(found()).not.toBe(NOT_COMPUTED)
+        for (let i = 0; i < 20; i++) found()
+        expect(found()).toBe(NOT_COMPUTED)
+        // A single event needs no work
+        expect(nextReminderWithin(event(), START - DAY, utcClock, work)).not.toBe(NOT_COMPUTED)
+    })
+
+    test('the first instance needs no walk', () => {
+        const recurrence = 'FREQ=MONTHLY;BYDAY=MO'
+        expect(within({ recurrence }, START - DAY, 0)).toMatchObject({ occurrence: START })
+    })
+
+    test('a simple series of many years needs little work', () => {
+        const recurrence = 'FREQ=DAILY;COUNT=99999'
+        expect(within({ recurrence }, START + 17_000 * DAY - DAY / 2, 20)).toMatchObject({
+            occurrence: START + 17_000 * DAY,
+        })
     })
 })
 
