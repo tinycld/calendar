@@ -1,5 +1,5 @@
 import { usePackage } from '@ferrobase/client/react'
-import { and, eq, gte, inArray, isNull, lte, or } from '@tanstack/db'
+import { and, eq, findProblems, gte, inArray, isNull, lte, or } from '@tanstack/db'
 import { materialize, useLiveQuery } from '@tanstack/react-db'
 import { useMyLiveQuery } from '@tinycld/core/client/lib/use-my-live-query'
 import { useMemo } from 'react'
@@ -27,7 +27,7 @@ function useRowsOfCalendars(ids: string[], range: DateRange) {
     // One day more at each side: an all-day event is at midnight UTC
     const first = range.start.getTime() - DAY
     const last = range.end.getTime() + DAY
-    const { data, isLoading, isLoadingError, isCrashed } = useLiveQuery({
+    const { data, isLoading, isLoadingError, isCrashed, collection } = useLiveQuery({
         queryKey: ['grid-events', ids.join(), first, last],
         query: q => {
             const [head, second, ...rest] = groupsOf(ids)
@@ -52,7 +52,11 @@ function useRowsOfCalendars(ids: string[], range: DateRange) {
         },
     })
     const isFailed = isLoadingError || isCrashed
-    const isTooMany = isFailed && events.health.error?.code === 'too_many_rows'
+    // A refused first load is on the node of the query, not on that of the events
+    const isTooMany =
+        isFailed &&
+        collection !== undefined &&
+        findProblems(collection.health).some(node => node.error?.code === 'too_many_rows')
     return { rows: data, isLoading, isFailed, isTooMany }
 }
 
@@ -61,7 +65,7 @@ function useInvitedRows() {
     const events = usePackage('calendar').collection(schema.events)
     const guests = usePackage('calendar').collection(schema.guests)
     const isHidden = useCalendarUIStore(s => s.hideInvitations)
-    const { data } = useMyLiveQuery(
+    const { data, isLoadingError, isCrashed } = useMyLiveQuery(
         (q, { userId }) =>
             isHidden
                 ? null
@@ -78,7 +82,7 @@ function useInvitedRows() {
                       })),
         { queryKey: ['grid-invitations', isHidden] }
     )
-    return data
+    return { rows: data, isFailed: isLoadingError || isCrashed }
 }
 
 /** What the views draw in `range`: the events of the calendars, the invitations and the other sources. */
@@ -105,7 +109,7 @@ export function useGridItems(range: DateRange) {
             })
         })
         // An invitation in a calendar of the user shows with that calendar. Without the calendars, each would show
-        const invitations = calendars.isReady ? (invited ?? []) : []
+        const invitations = calendars.isReady ? (invited.rows ?? []) : []
         const ofInvitations = invitations.flatMap(({ event }) =>
             event && !calendars.byId.has(event.calendar)
                 ? itemsOfEvent(event, { ...context, color: INVITATION_COLOR })
@@ -118,11 +122,14 @@ export function useGridItems(range: DateRange) {
                     : found.filter(i => i.start <= range.end && i.end >= range.start)
         )
         return [...ofCalendars, ...ofInvitations, ...ofSources].sort(byStart)
-    }, [own.rows, calendars, invited, itemsBySource, hiddenSources, range])
+    }, [own.rows, calendars, invited.rows, itemsBySource, hiddenSources, range])
 
     return {
         items,
-        isLoading: !calendars.isReady || own.isLoading,
+        // Calendars that failed never get ready
+        isLoading: (!calendars.isReady && !calendars.isFailed) || own.isLoading,
+        isCalendarsFailed: calendars.isFailed,
+        isInvitationsFailed: invited.isFailed,
         isFailed: own.isFailed,
         isTooMany: own.isTooMany,
     }

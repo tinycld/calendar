@@ -1,5 +1,7 @@
+import { usePackage } from '@ferrobase/client/react'
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
 import { openPage } from '@tinycld/core/client/lib/open-page'
+import { useRecord } from '@tinycld/core/client/lib/use-record'
 import { useUrl } from '@tinycld/core/client/lib/use-url'
 import type { Href } from 'one'
 import { useMemo } from 'react'
@@ -7,6 +9,8 @@ import type { GestureResponderEvent } from 'react-native'
 import { openView } from '../lib/calendar-href'
 import type { GridItem } from '../lib/grid-items'
 import { focusDateOf, rangeOf, stepOf, type ViewMode, viewModeOf } from '../lib/view-dates'
+import schema from '../schema'
+import { parseEventId } from '../shared/recurrence'
 import { useCalendarUIStore } from '../stores/calendar-ui-store'
 
 export interface LinkParams {
@@ -21,10 +25,13 @@ export type PressItem = (item: GridItem, event?: GestureResponderEvent) => void
 
 /** The view and the day that the address names, and the moves between them. */
 export function useCalendarView() {
-    const { view, date, at } = useUrl<LinkParams>().params
+    const { view, date, at, event: linked } = useUrl<LinkParams>().params
     const isPhone = useBreakpoint() === 'mobile'
     const viewMode = viewModeOf(view)
-    const focusTime = focusDateOf(date, at).getTime()
+    // A link names the instant only: the event says if that is a day of each zone
+    const events = usePackage('calendar').collection(schema.events)
+    const { record } = useRecord(events, linked && !date ? parseEventId(linked).baseId : '')
+    const focusTime = focusDateOf(date, at, record?.all_day).getTime()
     const focusDate = useMemo(() => new Date(focusTime), [focusTime])
     const range = useMemo(
         () => rangeOf(viewMode, focusDate, isPhone),

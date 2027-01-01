@@ -11,7 +11,7 @@ export type CalendarGroup = 'mine' | 'other' | 'subscribed'
 export function useCalendars() {
     const calendars = usePackage('calendar').collection(schema.calendars)
     const members = usePackage('calendar').collection(schema.members)
-    const { data, isReady } = useMyLiveQuery(
+    const { data, isReady, isLoadingError, isCrashed } = useMyLiveQuery(
         (q, { userId }) =>
             q.from({ calendar: calendars }).select(({ calendar }) => ({
                 ...calendar,
@@ -39,8 +39,9 @@ export function useCalendars() {
                 }
             })
             .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.name.localeCompare(b.name))
-        return { list, byId: new Map(list.map(c => [c.id, c])), isReady }
-    }, [data, isReady])
+        const byId = new Map(list.map(c => [c.id, c]))
+        return { list, byId, isReady, isFailed: isLoadingError || isCrashed }
+    }, [data, isReady, isLoadingError, isCrashed])
 }
 
 export type CalendarRow = ReturnType<typeof useCalendars>['list'][number]

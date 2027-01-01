@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { itemOfSource, itemsOfEvent, withoutReadCopies } from './grid-items'
+import { itemOfSource, itemsOfEvent, partOfDay, withoutReadCopies } from './grid-items'
 import { intlClock } from './intl-clock'
 
 const range = { start: new Date(2027, 0, 3), end: new Date(2027, 0, 9, 23, 59, 59, 999) }
@@ -54,6 +54,20 @@ describe('the items of an event', () => {
             expect(days(items), zone).toEqual([[4, 6]])
         }
         process.env.TZ = before
+    })
+})
+
+describe('the part of an item in a day', () => {
+    // Midnight is the one time at which an event with no length is also "at the end" of the day before
+    test('an event with no length is in its day, also at midnight, and in no other one', () => {
+        for (const hour of [0, 9]) {
+            const at = new Date(2027, 0, 4, hour)
+            const [item] = itemsOfEvent(event({ start: at.getTime(), ends: at.getTime() }), context)
+            if (!item) throw new Error('no item')
+            expect(partOfDay(item, new Date(2027, 0, 4))).toEqual({ start: at, end: at })
+            expect(partOfDay(item, new Date(2027, 0, 3))).toBeNull()
+            expect(partOfDay(item, new Date(2027, 0, 5))).toBeNull()
+        }
     })
 })
 

@@ -105,7 +105,9 @@ export function partOfDay(item: GridItem, day: Date): { start: Date; end: Date }
     nextDay.setHours(0, 0, 0, 0)
     const first = new Date(day)
     first.setHours(0, 0, 0, 0)
-    if (item.start >= nextDay || item.end <= first) return null
+    // An event that ends at midnight is not in the next day, but one with no length at midnight is
+    const endsBefore = item.end <= first && item.start < first
+    if (item.start >= nextDay || endsBefore) return null
     return {
         start: item.start < first ? first : item.start,
         end: item.end > dayEnd ? dayEnd : item.end,

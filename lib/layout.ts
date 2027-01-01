@@ -1,4 +1,5 @@
 import { startOfDay } from '@tinycld/core/shared/lib/dates'
+import { lastInstantOf } from './view-dates'
 
 export interface LayoutEvent {
     id: string
@@ -34,6 +35,8 @@ export interface MonthCellLayout {
 }
 
 const DAY = 24 * 60 * 60 * 1000
+// The length that an event with no length takes in the time grid, so that it can be seen and pressed
+const LEAST_MINUTES = 20
 
 function eventsOverlap(a: LayoutEvent, b: LayoutEvent): boolean {
     return a.start < b.end && a.end > b.start
@@ -69,13 +72,19 @@ function columnsOf(cluster: LayoutEvent[]): LayoutEvent[][] {
 const minuteOfDay = (date: Date) => date.getHours() * 60 + date.getMinutes()
 const lengthOf = (event: LayoutEvent) => event.end.getTime() - event.start.getTime()
 
+const withLeastLength = (event: LayoutEvent): LayoutEvent =>
+    lengthOf(event) > 0
+        ? event
+        : { ...event, end: new Date(event.start.getTime() + LEAST_MINUTES * 60_000) }
+
 export function layoutTimedEvents(
     events: LayoutEvent[],
     startHour: number,
     hourHeight: number
 ): TimedEventLayout[] {
     const sorted = events
-        .filter(e => !e.allDay && e.end > e.start)
+        .filter(e => !e.allDay)
+        .map(withLeastLength)
         .sort((a, b) => a.start.getTime() - b.start.getTime() || lengthOf(b) - lengthOf(a))
 
     return clustersOf(sorted).flatMap(cluster => {
@@ -88,7 +97,8 @@ export function layoutTimedEvents(
                 )
                 const span = (blocked === -1 ? total : blocked) - col
                 const top = (minuteOfDay(event.start) - startHour * 60) / 60
-                const height = (minuteOfDay(event.end) - minuteOfDay(event.start)) / 60
+                // The least length can go past midnight: the grid has its own least height
+                const height = Math.max(0, minuteOfDay(event.end) - minuteOfDay(event.start)) / 60
                 return {
                     id: event.id,
                     top: top * hourHeight,
@@ -108,7 +118,7 @@ const daysBetween = (from: Date, to: Date) =>
 /** The columns that an event covers in a row of `dayCount` days, or null when it is not in the row. */
 function columnSpanOf(event: LayoutEvent, rowStart: Date, dayCount: number) {
     const first = daysBetween(rowStart, event.start)
-    const last = daysBetween(rowStart, event.end)
+    const last = daysBetween(rowStart, lastInstantOf(event))
     if (last < 0 || first >= dayCount) return null
     const startCol = Math.max(0, first)
     return { startCol, span: Math.max(1, Math.min(dayCount - 1, last) - startCol + 1) }
@@ -149,7 +159,8 @@ export function layoutMonthEvents(
     weekRowStart: Date,
     maxVisible: number
 ): Map<number, MonthCellLayout> {
-    const isBar = (event: LayoutEvent) => event.allDay || daysBetween(event.start, event.end) !== 0
+    const isBar = (event: LayoutEvent) =>
+        event.allDay || daysBetween(event.start, lastInstantOf(event)) !== 0
     const rows: boolean[][] = []
     const place = (event: LayoutEvent, isAllDay: boolean): MonthEventLayout[] => {
         const columns = columnSpanOf(event, weekRowStart, 7)
@@ -175,7 +186,8 @@ export function layoutMonthEvents(
                 .sort((a, b) => a.row - b.row)
             const cell = {
                 layouts: inCell.filter(l => l.row < maxVisible),
-                overflowCount: Math.max(0, inCell.length - maxVisible),
+                // Not the length less `maxVisible`: a row above the event can be empty on this day
+                overflowCount: inCell.filter(l => l.row >= maxVisible).length,
             }
             return [col, cell]
         })

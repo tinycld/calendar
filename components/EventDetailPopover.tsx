@@ -8,7 +8,7 @@ import { useEventDetail } from '../hooks/use-event-detail'
 import { calendarColors } from '../lib/calendar-color'
 import { intlClock } from '../lib/intl-clock'
 import { describeRule } from '../lib/recurrence-text'
-import { longDayOf, timeOf } from '../lib/view-dates'
+import { whenOf } from '../lib/view-dates'
 import { INVITATION_COLOR } from '../shared/colors'
 import { zoneFor } from '../shared/zone-clock'
 
@@ -51,9 +51,7 @@ function Body({ event, times }: Pick<Detail, 'event' | 'times'>) {
     const calendar = calendars.byId.get(event.calendar)
     const invited = calendars.isReady ? 'Invitations' : ''
     const colors = calendarColors(calendar ? calendar.color : INVITATION_COLOR)
-    const when = event.all_day
-        ? longDayOf(times.start)
-        : `${longDayOf(times.start)}\n${timeOf(times.start)} – ${timeOf(times.end)}`
+    const when = whenOf(times, event.all_day)
     const repeats = event.recurrence
         ? describeRule(event.recurrence, {
               start: event.start,

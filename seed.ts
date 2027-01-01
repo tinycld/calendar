@@ -31,7 +31,7 @@ export default defineSeed(async ctx => {
     // `test-setup-alone` has only the owner
     const other = await ctx.users.get(OTHER)
     const calendars = await putCalendars(ctx, owner, other)
-    await putEvents(ctx, calendars)
+    await putEvents(ctx, calendars, owner.id)
     if (ctx.env === 'test-many-events') await putManyEvents(ctx, owner.id)
 })
 
@@ -125,7 +125,7 @@ function eventRow(ctx: SeedContext, event: SeedEvent, { id: calendar, owner }: S
 }
 
 // The server makes the busy copy of a private event, and the seed writes none
-async function putEvents(ctx: SeedContext, calendars: Calendars) {
+async function putEvents(ctx: SeedContext, calendars: Calendars, user: string) {
     for (const event of EVENTS) {
         const calendar = calendars.get(event.calendar)
         if (calendar === undefined) continue
@@ -133,6 +133,8 @@ async function putEvents(ctx: SeedContext, calendars: Calendars) {
         await ctx.put('calendar/events', row)
         for (const { email, name, answer, role } of event.guests) {
             await ctx.put('calendar/guests', {
+                // The server links an address alone only to an account that proved it
+                ...(email === OWNER ? { user } : {}),
                 id: ctx.id(`guest:${event.key}:${email}`),
                 event: row.id,
                 calendar: calendar.id,
