@@ -40,6 +40,7 @@ export function AddMemberDialog({ calendar, taken, onClose }: AddMemberDialogPro
                     autoFocus
                 />
                 <Candidates form={form} />
+                <AccessFailed isVisible={form.isAccessFailed && !form.isError} />
                 <GuestNote isVisible={form.hidesGuests} />
                 <RadioInput
                     control={form.control}
@@ -58,6 +59,18 @@ export function AddMemberDialog({ calendar, taken, onClose }: AddMemberDialogPro
                 />
             </Dialog.Footer>
         </Dialog>
+    )
+}
+
+const PEOPLE_FAILED = 'The people did not load.'
+
+/** The list can be short: without the access of each person, it leaves some out. */
+function AccessFailed({ isVisible }: { isVisible: boolean }) {
+    if (!isVisible) return null
+    return (
+        <Text role="alert" className="pb-3 text-sm text-foreground">
+            {PEOPLE_FAILED}
+        </Text>
     )
 }
 
@@ -87,7 +100,7 @@ function Candidates({ form }: { form: ReturnType<typeof useAddMember> }) {
         return (
             <View className="items-start gap-2 pb-3">
                 <Text role="alert" className="text-sm text-foreground">
-                    The people did not load.
+                    {PEOPLE_FAILED}
                 </Text>
                 <Button variant="outline" size="sm" onPress={form.retry}>
                     <ButtonText>Try again</ButtonText>

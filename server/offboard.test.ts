@@ -184,6 +184,25 @@ describe('a removal with a new owner', () => {
         expect(await row(calendar)).toMatchObject({ is_deleting: false })
     })
 
+    test.each([
+        'none',
+        'readonly',
+    ] as const)('a new owner with access "%s" gets the calendar, and can delete it with full access', async level => {
+        const { who, calendar } = await leaver()
+        const heir = await newUser()
+        const access = { id: newId(), user: heir.id, pkg: 'calendar', access: level }
+        await insert(admin, 'core/org_pkg_access', access)
+        expect((await removeUser(who, heir)).status).toBe(200)
+        expect(await row(calendar)).toMatchObject({ owner: heir.id })
+        await expect(remove(heir, CALENDARS, calendar.id)).rejects.toThrow()
+        expect(await row(calendar)).not.toBeNull()
+
+        // No row is full access
+        await remove(admin, 'core/org_pkg_access', access.id)
+        await remove(heir, CALENDARS, calendar.id)
+        expect(await row(calendar)).toBeNull()
+    })
+
     test('a guest can be the new owner', async () => {
         const { who, calendar, event } = await leaver()
         const guest = await newUser('guest')

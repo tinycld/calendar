@@ -20,7 +20,7 @@ export function useEditEvent(id: string, onSaved: () => void) {
     const { record, isLoading } = useRecord(events, id)
     // A busy copy is a stand-in of the server, with no page
     const event = record?.is_busy_copy ? undefined : record
-    const stored = useEventGuests(id)
+    const { guests: stored, isFailed: isGuestsFailed } = useEventGuests(id)
     // Not values of the live form: no row has them, so each change of the event would look like one of another person
     const [guestChanges, setGuestChanges] = useState(NO_CHANGES)
 
@@ -78,24 +78,29 @@ export function useEditEvent(id: string, onSaved: () => void) {
             onSaved()
             return
         }
+        const touchesAll = 'visibility' in changes || 'calendar' in changes
         save.mutate({
             changes,
             values: { ...live.form.getValues(), ...changes },
             added,
             removed,
-            // The rows that the write goes over, for the text of a write that does not end in time
-            guestCount: guestsOfChange({
-                stored: stored.length,
-                added: notStored(added, stored).length,
-                removed: removed.length,
-                touchesAll: 'visibility' in changes || 'calendar' in changes,
-            }),
+            // The rows that the write goes over, for the text of a write that does not end in time. Null: not known
+            guestCount:
+                isGuestsFailed && touchesAll
+                    ? null
+                    : guestsOfChange({
+                          stored: stored.length,
+                          added: notStored(added, stored).length,
+                          removed: removed.length,
+                          touchesAll,
+                      }),
         })
     }
 
     return {
         event,
         stored,
+        isGuestsFailed,
         isLoading,
         form: live.form,
         isDirty: live.isDirty || hasGuestChanges,
@@ -120,5 +125,5 @@ interface SaveInput {
     values: EventFormValues
     added: GuestDraft[]
     removed: string[]
-    guestCount: number
+    guestCount: number | null
 }

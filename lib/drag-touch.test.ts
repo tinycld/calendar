@@ -1,5 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { edgeHeight, pressOpens } from './drag-touch'
+import { edgeHeight, isStillPress, pressOpens } from './drag-touch'
+
+describe('isStillPress', () => {
+    const from = { x: 100, y: 200 }
+
+    it('is true for a finger that rests or moves a little', () => {
+        expect(isStillPress(from, from)).toBe(true)
+        expect(isStillPress(from, { x: 110, y: 190 })).toBe(true)
+    })
+
+    it('is false for a swipe, in each direction', () => {
+        expect(isStillPress(from, { x: 111, y: 200 })).toBe(false)
+        expect(isStillPress(from, { x: 20, y: 200 })).toBe(false)
+        expect(isStillPress(from, { x: 100, y: 211 })).toBe(false)
+        expect(isStillPress(from, { x: 100, y: 189 })).toBe(false)
+    })
+
+    // A key and a screen reader press at no place
+    it('is true with no place of the press-in or of the press', () => {
+        expect(isStillPress(undefined, from)).toBe(true)
+        expect(isStillPress(from, undefined)).toBe(true)
+        expect(isStillPress(undefined, undefined)).toBe(true)
+    })
+})
 
 describe('edgeHeight', () => {
     it('is the thin line of a mouse on the web', () => {

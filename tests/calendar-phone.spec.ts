@@ -1,7 +1,16 @@
 // Nothing here writes, so the tests share the server of the worker
 import { expect, expectTouchSize, PHONE, test } from '@tinycld/core/e2e-helpers'
 import { SEED_ZONE } from '../shared/seed-data'
-import { blocks, calendarBox, dateLabel, openCalendar, popover, seedDay, sidebar } from './helpers'
+import {
+    blocks,
+    calendarBox,
+    dateLabel,
+    openCalendar,
+    openLink,
+    popover,
+    seedDay,
+    sidebar,
+} from './helpers'
 
 test.use({ viewport: PHONE, hasTouch: true, timezoneId: SEED_ZONE })
 
@@ -27,6 +36,48 @@ test('the 3-day view and the drawer', async ({ page }) => {
     await sidebar(page).getByRole('button', { name: 'Month', exact: true }).click()
     await expect(page.getByTestId('month-view')).toBeVisible()
     await expect(calendarBox(page, 'Work')).not.toBeInViewport()
+})
+
+test('a sideways swipe on the time grid makes no event, and a press does', async ({ page }) => {
+    await openCalendar(page)
+    // A week with no event: each point of the grid is a free slot
+    await openLink(page, { view: 'week', date: '2001-01-01' })
+    const slot = button(page, 'New event on Monday, January 1')
+    const box = await slot.boundingBox()
+    if (!box) throw new Error('the slot has no box')
+    const dialog = page.getByRole('dialog', { name: 'New Event', exact: true })
+
+    // In one column, so that the release is on the same slot
+    await page.mouse.move(box.x + 10, 400)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width - 10, 400, { steps: 8 })
+    await page.mouse.up()
+    await expect(dialog).toHaveCount(0)
+
+    await page.mouse.move(box.x + 10, 500)
+    await page.mouse.down()
+    await page.mouse.up()
+    await expect(dialog).toBeVisible()
+})
+
+test('after a press that stopped, a press of a screen reader opens the form', async ({ page }) => {
+    await page.clock.install()
+    await openCalendar(page)
+    await openLink(page, { view: 'week', date: '2001-01-01' })
+    const slot = button(page, 'New event on Monday, January 1')
+    const box = await slot.boundingBox()
+    if (!box) throw new Error('the slot has no box')
+
+    // The release is above the grid, so the slot gets no press
+    await page.mouse.move(box.x + 10, 400)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 10, 10, { steps: 8 })
+    await page.mouse.up()
+    // The slot forgets a press by a timer of one turn. A screen reader comes much later than that, and a test does not
+    await page.clock.runFor(10)
+    // A screen reader sends a click with no press before it
+    await slot.dispatchEvent('click')
+    await expect(page.getByRole('dialog', { name: 'New Event', exact: true })).toBeVisible()
 })
 
 test('a press on an event opens the sheet', async ({ page }) => {

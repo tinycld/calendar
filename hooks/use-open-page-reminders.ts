@@ -4,6 +4,7 @@ import { usePackage } from '@ferrobase/client/react'
 import { and, eq, gt, gte, isNull, lte, or } from '@tanstack/db'
 import { materialize, useLiveQuery } from '@tanstack/react-db'
 import { cancelNotification, scheduleNotification } from '@tinycld/core/client/lib/notify/local'
+import { useNotificationType } from '@tinycld/core/client/lib/notify/use-notification-type'
 import { useEffect, useState } from 'react'
 import { intlClock } from '../lib/intl-clock'
 import { createReminderPlan } from '../lib/reminder-plan'
@@ -76,7 +77,16 @@ export function useOpenPageReminders() {
     // With no permission a plan does nothing, so the plan runs again when the user gives it
     const permission = useNotificationPermissionStore(s => s.permission)
     useFollowNotificationPermission()
+    // The server asks the switch for its own notification. The one of the page is ours, so we ask it here
+    const { isOn, isReady: isSwitchRead } = useNotificationType('calendar_reminder')
     useEffect(() => {
+        // Before the switch is read, `isOn` says nothing
+        if (!isSwitchRead) return
+        if (!isOn) {
+            // A plan of no events cancels the planned ones
+            plan([], intlClock)
+            return
+        }
         // Before the read ends, a missing event says nothing, and its reminder must not be cancelled
         if (!isReady || permission !== 'granted') return
         const rows = data
@@ -84,5 +94,5 @@ export function useOpenPageReminders() {
             .map(({ home, ...row }) => ({ ...row, calendarZone: home?.timezone ?? null }))
         // It also runs again each hour: `hour` is in the key of the query
         plan(rows, intlClock)
-    }, [data, isReady, permission])
+    }, [data, isReady, permission, isOn, isSwitchRead])
 }

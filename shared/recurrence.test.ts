@@ -9,7 +9,7 @@ import {
     type SeriesEvent,
     walk,
 } from './recurrence'
-import { ruleCases } from './rrule-cases'
+import { ruleCases } from './rrule-cases.fixture'
 import { utcClock } from './zone-clock'
 
 const HOUR = 3_600_000
@@ -145,11 +145,7 @@ describe.each([
         for (const [freq, limit] of Object.entries(limits)) {
             expect(walk(old(`FREQ=${freq}`), month, intlClock).steps).toBeLessThanOrEqual(limit)
         }
-        const from = performance.now()
         const found = walk(old('FREQ=DAILY'), month, intlClock)
-        console.log(
-            `a daily series from 2016, one month: ${(performance.now() - from).toFixed(1)} ms`
-        )
         expect(found.occurrences).toHaveLength(31)
     })
 

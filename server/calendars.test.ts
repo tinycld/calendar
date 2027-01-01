@@ -464,17 +464,19 @@ describe('the function that deletes', () => {
         expect(auditOf(calendar.id, 'deleted')).toHaveLength(1)
     })
 
-    test('1,200 events, also private ones with guests', async () => {
+    // More than five parts of the job. More events prove nothing more, and take seconds on a busy machine
+    test('300 events, also private ones with guests', async () => {
         const owner = await newUser()
         const member = await newUser()
         const calendar = await newCalendar(owner)
         await join(owner, calendar, member, 'viewer')
-        const open = await fill(owner, calendar, 900)
-        await fill(owner, calendar, 300, { visibility: 'private' })
-        for (const event of open.slice(0, 5)) {
+        const open = await fill(owner, calendar, 200)
+        const closed = await fill(owner, calendar, 100, { visibility: 'private' })
+        for (const event of [...open.slice(0, 5), ...closed.slice(0, 5)]) {
             await insert(owner, GUESTS, guestOf(event, 'ann@example.test'))
         }
-        expect(eventsOf(calendar)).toBe(1500)
+        // Each private event has a busy copy
+        expect(eventsOf(calendar)).toBe(400)
         expect(await deleteCalendar(owner, calendar)).toEqual({ state: 'deleting' })
         await settleJobs(server)
         expect(await calendarRow(calendar)).toBeNull()

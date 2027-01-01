@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import { useCalendarRights } from '../hooks/use-calendar-rights'
 import type { PressItem } from '../hooks/use-calendar-view'
+import { isStillPress, type PressPlace } from '../lib/drag-touch'
 import { endsInDay, type GridItem, partOfDay } from '../lib/grid-items'
 import { layoutTimedEvents } from '../lib/layout'
 import { hourLabel, longDayOf } from '../lib/view-dates'
@@ -109,20 +110,38 @@ function Slot({
     day: Date
     onSlot: (start: Date) => void
 }) {
-    const pressedY = useRef<number | undefined>(undefined)
+    const pressed = useRef<{ y?: number; place?: PressPlace }>({})
     if (!isVisible) return null
     return (
         <Pressable
             accessibilityRole="button"
             accessibilityLabel={`New event on ${longDayOf(day)}`}
             className="absolute inset-0"
-            // The press event of the web has no place: the press-in has it
+            // The press event of the web has no place in the slot: the press-in has it
             onPressIn={event => {
-                pressedY.current = event.nativeEvent.locationY
+                const { locationY, pageX, pageY } = event.nativeEvent
+                pressed.current = { y: locationY, place: placeOf(pageX, pageY) }
             }}
-            onPress={() => onSlot(slotOf(day, pressedY.current))}
+            // A screen reader presses with no press-in, and must not get the one of a press that stopped. A press that
+            // goes on can have its press-out before its press, so the clear waits for a turn
+            onPressOut={() => {
+                const ended = pressed.current
+                setTimeout(() => {
+                    if (pressed.current === ended) pressed.current = {}
+                })
+            }}
+            onPress={event => {
+                const { y, place } = pressed.current
+                pressed.current = {}
+                const { pageX, pageY } = event.nativeEvent
+                if (isStillPress(place, placeOf(pageX, pageY))) onSlot(slotOf(day, y))
+            }}
         />
     )
+}
+
+function placeOf(x: number | undefined, y: number | undefined): PressPlace | undefined {
+    return x === undefined || y === undefined ? undefined : { x, y }
 }
 
 function DayColumn(props: DayColumnProps) {

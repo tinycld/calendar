@@ -206,6 +206,7 @@ function EditForm({ edit, guests, isDirty, rights, goBack, problem }: EditFormPr
                     added={edit.guestChanges.added}
                     onRemoveAdded={edit.removeAdded}
                     onRemoveStored={edit.removeStored}
+                    isFailed={edit.isGuestsFailed}
                 />
             }
         />

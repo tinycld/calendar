@@ -15,6 +15,7 @@ import { ANSWERS } from '../lib/guests'
 import { showFailure, showWriteError } from '../lib/show-write-error'
 import schema from '../schema'
 import { GuestRows } from './GuestRows'
+import { GuestsFailed } from './GuestsFailed'
 
 interface EventActionsProps {
     event: { id: string; calendar: string; recurrence?: string | null; is_busy_copy: boolean }
@@ -26,7 +27,9 @@ export function EventButtons({ event, onClose }: EventActionsProps) {
     const events = usePackage('calendar').collection(schema.events)
     const rights = useCalendarRights()
     const [isAsking, setIsAsking] = useState(false)
-    const guestCount = useEventGuests(event.id).length
+    const { guests, isFailed } = useEventGuests(event.id)
+    // Null: not known
+    const guestCount = isFailed ? null : guests.length
     const remove = useMutation({
         mutationFn: function* (id: string) {
             yield events.delete(id)
@@ -85,11 +88,19 @@ export function EventButtons({ event, onClose }: EventActionsProps) {
 export function EventGuests({ event }: Pick<EventActionsProps, 'event'>) {
     const { user } = useAuth()
     const rights = useCalendarRights()
-    const stored = useEventGuests(event.id)
+    const { guests: stored, isFailed } = useEventGuests(event.id)
     const own = stored.find(guest => guest.user === user?.id)
     // The answer to an event of a feed goes to the one who sent it, and not to this app
     const isAnswered = own && !rights.byId.get(event.calendar)?.is_subscribed
 
+    // With no rows, the app also does not know if the user can answer
+    if (isFailed) {
+        return (
+            <View className="mt-2">
+                <GuestsFailed isVisible />
+            </View>
+        )
+    }
     if (stored.length === 0) return null
     return (
         <View className="mt-2 gap-2">

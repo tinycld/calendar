@@ -6,22 +6,28 @@ import { View } from 'react-native'
 import type { GuestEntry } from '../hooks/use-guest-entry'
 import { type Suggestion, suggestionsOf } from '../lib/guests'
 import { GuestRows } from './GuestRows'
+import { GuestsFailed } from './GuestsFailed'
 
 interface GuestsFieldProps {
     entry: GuestEntry
     added: { id: string }[]
     onRemoveAdded: (id: string) => void
     onRemoveStored: (id: string) => void
+    /** True when the stored guests did not load */
+    isFailed?: boolean
 }
 
 /** The guest list of the event form, with the field that adds to it. */
-export function GuestsField({ entry, added, onRemoveAdded, onRemoveStored }: GuestsFieldProps) {
+export function GuestsField(props: GuestsFieldProps) {
+    const { entry, added, onRemoveAdded, onRemoveStored, isFailed = false } = props
     // A guest of the form that is stored already is in both lists, and its row is the stored one
     const remove = (id: string) => {
         if (added.some(guest => guest.id === id)) onRemoveAdded(id)
         if (entry.isStored(id)) onRemoveStored(id)
     }
 
+    // With the stored guests not known, an added one can be a second time one of them, so there is no field and no list
+    if (isFailed) return <GuestsFailed isVisible />
     return (
         <View className="gap-2">
             <AddGuest entry={entry} />
@@ -36,24 +42,23 @@ function AddGuest({ entry }: { entry: GuestEntry }) {
 
     return (
         <View>
-            <View className="flex-row items-end gap-2">
-                <View className="min-w-0 flex-1">
-                    <TextInput
-                        control={control}
-                        name="email"
-                        label="Add guests"
-                        placeholder="Name or email address"
-                        autoCapitalize="none"
-                        keyboardType="email-address"
-                        testID="event-guest-input"
-                        submitBehavior="submit"
-                        onSubmitEditing={() => void submit()}
-                    />
-                </View>
-                <Button variant="outline" className="mb-3" onPress={() => void submit()}>
-                    <ButtonText>Add</ButtonText>
-                </Button>
-            </View>
+            <TextInput
+                control={control}
+                name="email"
+                label="Add guests"
+                placeholder="Name or email address"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                testID="event-guest-input"
+                submitBehavior="submit"
+                onSubmitEditing={() => void submit()}
+                // Beside the input itself, so that an error below the field does not move it
+                addon={
+                    <Button variant="outline" onPress={() => void submit()}>
+                        <ButtonText>Add</ButtonText>
+                    </Button>
+                }
+            />
             <ContactSuggestions text={text}>
                 {contacts => (
                     <Suggestions
