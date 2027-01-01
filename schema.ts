@@ -291,6 +291,8 @@ const event_reminders = collection({
         event: relation('events', { required: true, onDelete: 'cascade' }),
         at: date({ required: true }),
         occurrence: date({ required: true }),
+        // The start of a try of the job that did not finish. No value: none is open
+        tried: date(),
     },
     indexes: [{ fields: ['event'], unique: true }, { fields: ['at'] }],
 })

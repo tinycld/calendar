@@ -12,6 +12,7 @@ import {
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import schema from '../schema'
+import { MOST_PRIVATE_EVENTS_IN_A_WRITE } from '../shared/write-limits'
 import {
     CALENDARS,
     calendarOf,
@@ -58,7 +59,7 @@ const COPIED = [
     'recurrence_end',
     'busy_status',
 ]
-const OF_THE_COPY = ['id', 'title', 'ical_uid', 'is_busy_copy', 'busy_for', 'updated']
+const OF_THE_COPY = ['id', 'title', 'ical_uid', 'is_busy_copy', 'busy_for', 'updated', 'dav_name']
 const NOT_COPIED = [
     'description',
     'location',
@@ -69,7 +70,6 @@ const NOT_COPIED = [
     'kind',
     'ics',
     'ics_mark',
-    'dav_name',
 ]
 
 const SECRET = {
@@ -154,6 +154,8 @@ describe('the busy copy', () => {
             is_busy_copy: true,
             busy_for: secret.id,
         })
+        // Its own name: no other resource of the calendar has its address
+        expect(whole.dav_name).toMatch(/^busy-.+\.ics$/)
         const defaults: Record<string, unknown> = { visibility: 'default', kind: 'VEVENT' }
         for (const field of NOT_COPIED) {
             const empty = defaults[field] ?? null
@@ -321,15 +323,23 @@ describe('the busy copy', () => {
         expect(await ids(reader, GUESTS)).toEqual([])
     })
 
-    // 200 pass with the limit of 100 ms of CPU, but not with half of it, as on a slow server. So the test has 100
-    test('100 events in one write stay below the limit of the hook', async () => {
+    test('the most private events of one write stay below the limit of the hook', async () => {
         const { owner, calendar, join } = await team(clients)
         const viewer = await join('viewer')
-        const all = Array.from({ length: 100 }, () => eventIn(calendar, { visibility: 'private' }))
+        // With a reminder, which is one more row for each event
+        const start = Math.floor(Date.now() / HOUR) * HOUR + 24 * HOUR
+        const all = Array.from({ length: MOST_PRIVATE_EVENTS_IN_A_WRITE }, () =>
+            eventIn(calendar, {
+                visibility: 'private',
+                start,
+                ends: start + HOUR,
+                reminder_minutes: 10,
+            })
+        )
         await owner.connection.write(
             all.map(row => ({ op: 'insert' as const, collection: EVENTS, row }))
         )
         const copies = (await rows(viewer, EVENTS)).filter(row => row.is_busy_copy === true)
-        expect(copies).toHaveLength(100)
+        expect(copies).toHaveLength(MOST_PRIVATE_EVENTS_IN_A_WRITE)
     })
 })

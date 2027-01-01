@@ -1,6 +1,7 @@
 // The removal of a person. It all is in one `before` hook: there the calendars of the leaver still have that owner
 import { hooks, type OffboardContext, reject, type Tx } from 'ferrobase:server'
 import { and, eq, inList } from '@ferrobase/client/filter'
+import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
 import { fields } from './ferrobase-fields.ts'
 import { allOf, partsOf } from './parts.ts'
 
@@ -43,11 +44,19 @@ async function managersOf(db: Tx, calendarIds: string[]) {
             if (!disabled && !deleted) active.set(id, { isGuest: role === 'guest' })
         }
     }
+    const full = new Set<string>()
+    for (const id of active.keys()) {
+        if ((await packageAccessOf(db, { id }, 'calendar')) === 'full') full.add(id)
+    }
+    // A manager without full access cannot use the calendar as its owner. It is still better than a refusal of the
+    // removal: an admin can raise the level
+    const accessRankOf = (user: string) => (full.has(user) ? 0 : 1)
     const rankOf = (user: string) => (active.get(user)?.isGuest ? 1 : 0)
     return rows
         .filter(row => active.has(row.user))
         .sort(
             (a, b) =>
+                accessRankOf(a.user) - accessRankOf(b.user) ||
                 rankOf(a.user) - rankOf(b.user) ||
                 (a.added_at ?? 0) - (b.added_at ?? 0) ||
                 a.id.localeCompare(b.id)
