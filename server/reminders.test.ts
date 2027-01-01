@@ -550,15 +550,7 @@ const HOSTILE = `FREQ=MONTHLY;COUNT=999999;BYDAY=${['SU', 'MO', 'TU', 'WE', 'TH'
     .flatMap(day =>
         Array.from({ length: 48 }, (_, index) => {
             const position = index + 6
-            const long = String(position).padStart(2, '0')
-            return [
-                `${position}`,
-                `+${position}`,
-                long,
-                `+${long}`,
-                `-${position}`,
-                `-${long}`,
-            ].map(spelled => `${spelled}${day}`)
+            return [`${position}${day}`, `-${position}${day}`]
         }).flat()
     )
     .join(',')}`

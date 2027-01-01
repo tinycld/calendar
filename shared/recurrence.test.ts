@@ -181,6 +181,34 @@ describe.each([
         expect(expand(huge, all, intlClock)).toHaveLength(1)
     })
 
+    // The work of a walk has a limit in days that it looks at, so a rule of a phone cannot hold the server
+    test('a hostile yearly rule walks not more than the limit', () => {
+        const positions = Array.from({ length: 53 }, (_, i) => i + 1)
+        const days = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].flatMap(day =>
+            positions.flatMap(position => [`${position}${day}`, `-${position}${day}`])
+        )
+        const hostile = event(
+            `FREQ=YEARLY;COUNT=999999;BYSETPOS=366;BYDAY=${days.join(',')}`,
+            '0100-01-01T08:00Z'
+        )
+        const late = range('9999-01-01T00:00Z', '9999-02-01T00:00Z')
+        expect(walk(hostile, late, intlClock).steps).toBeLessThanOrEqual(300)
+    })
+
+    test('a daily series with COUNT reaches 100 years', () => {
+        const long = event('FREQ=DAILY;COUNT=999999', '1930-01-01T08:00Z')
+        expect(datesOf(long, '2030-01-01T00:00Z', '2030-01-02T00:00Z')).toEqual(['2030-01-01'])
+    })
+
+    test('a position in a year with BYMONTHDAY and no BYMONTH counts in the year', () => {
+        const first = event('FREQ=YEARLY;BYDAY=1MO;BYMONTHDAY=1,2,3,4,5,6,7', '2027-01-04T08:00Z')
+        expect(datesOf(first, '2027-01-01T00:00Z', '2030-01-01T00:00Z')).toEqual([
+            '2027-01-04',
+            '2028-01-03',
+            '2029-01-01',
+        ])
+    })
+
     test.each([
         'FREQ=SECONDLY',
         'FREQ=HOURLY',

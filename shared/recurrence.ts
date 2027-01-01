@@ -1,4 +1,4 @@
-import { type ByDay, parseRule, type Rule, type Until } from './rrule.ts'
+import { parseRule, type Rule, type Until } from './rrule.ts'
 import { utcWall, type WallTime, wallAsUtc, type ZoneClock, zoneFor } from './zone-clock.ts'
 
 const DAY = 86_400_000
@@ -6,8 +6,9 @@ const SEPARATOR = '____'
 
 /** The most instances of one event in one range. A rule gives one a day or less, so no view of the app reaches it */
 export const MAX_INSTANCES = 1000
-// The most periods of one walk: a daily series with COUNT reaches 270 years
-const MAX_PERIODS = 100_000
+// The most days that one walk looks at, so that no rule makes a long walk: a hook of the server has 100 ms. A daily
+// series with COUNT reaches 100 years
+const MAX_DAYS = 40_000
 
 export interface SeriesEvent {
     start: number
@@ -60,92 +61,162 @@ const monthSpan = (year: number, month: number): Span => ({
     to: dayNumber(year, month + 1, 1),
 })
 
-function isMonthDay(day: number, byMonthDay: number[]) {
-    if (byMonthDay.length === 0) return true
-    const { year, month, day: ofMonth } = utcWall(day * DAY)
-    const { from, to } = monthSpan(year, month)
-    return byMonthDay.includes(ofMonth) || byMonthDay.includes(ofMonth - (to - from) - 1)
+/** A rule with its lists as sets, so that a look at a day costs the same for a short and for a long list */
+interface Keyed extends Rule {
+    /** The weekdays of `BYDAY` with no position */
+    each: Set<number>
+    /** The weekdays of `BYDAY` with a position, each one as `positionKey` */
+    positions: Set<number>
+    monthDayKeys: Set<number>
+    monthKeys: Set<number>
+    setPosKeys: Set<number>
+    monthOf: (day: number) => Month
+    /** The days of a week of a weekly rule, from the first day of the week, in order */
+    weekOffsets: number[]
+}
+
+const positionKey = (position: number, weekday: number) => position * 7 + weekday
+
+function keyed(rule: Rule, anchor: Anchor): Keyed {
+    const each = new Set<number>()
+    const positions = new Set<number>()
+    for (const { day, position } of rule.byDay) {
+        if (position === null) each.add(day)
+        else positions.add(positionKey(position, day))
+    }
+    return {
+        ...rule,
+        each,
+        positions,
+        monthDayKeys: new Set(rule.byMonthDay),
+        monthKeys: new Set(rule.byMonth),
+        setPosKeys: new Set(rule.bySetPos),
+        monthOf: monthFinder(),
+        weekOffsets: (rule.byDay.length
+            ? rule.byDay.map(wanted => wanted.day)
+            : [weekdayOf(anchor.day)]
+        )
+            .map(weekday => modulo(weekday - rule.weekStart, 7))
+            .sort((a, b) => a - b),
+    }
+}
+
+// `ofMonth` is the day of the month, from 1, and `length` the number of days of that month
+function isMonthDay({ monthDayKeys }: Keyed, ofMonth: number, length: number) {
+    if (monthDayKeys.size === 0) return true
+    return monthDayKeys.has(ofMonth) || monthDayKeys.has(ofMonth - length - 1)
 }
 
 // `span` is the month or the year in which a position counts
-function isWeekDay(day: number, byDay: ByDay[], span: Span) {
+function isWeekDay({ byDay, each, positions }: Keyed, day: number, span: Span) {
     if (byDay.length === 0) return true
+    const weekday = weekdayOf(day)
     const fromStart = Math.floor((day - span.from) / 7) + 1
     const fromEnd = -Math.floor((span.to - 1 - day) / 7) - 1
-    return byDay.some(
-        wanted =>
-            wanted.day === weekdayOf(day) &&
-            (wanted.position === null ||
-                wanted.position === fromStart ||
-                wanted.position === fromEnd)
+    return (
+        each.has(weekday) ||
+        positions.has(positionKey(fromStart, weekday)) ||
+        positions.has(positionKey(fromEnd, weekday))
     )
 }
 
-const isInMonths = (day: number, byMonth: number[]) =>
-    byMonth.length === 0 || byMonth.includes(utcWall(day * DAY).month)
+interface Month extends Span {
+    /** 1 is January */
+    month: number
+}
 
-/** The days of one month. With no `BYDAY` and no `BYMONTHDAY`: the day of the start, when the month has it. */
-function monthDays(rule: Rule, span: Span, dayOfStart: number) {
-    if (rule.byDay.length === 0 && rule.byMonthDay.length === 0) {
-        const day = span.from + dayOfStart - 1
-        return day < span.to ? [day] : []
+/** The month of a day. It keeps the last one: a walk looks at many days of one month, and a `Date` is slow on the server */
+function monthFinder() {
+    let found: Month = { from: 0, to: 0, month: 0 }
+    return (day: number): Month => {
+        if (day < found.from || day >= found.to) {
+            const { year, month } = utcWall(day * DAY)
+            found = { ...monthSpan(year, month), month }
+        }
+        return found
     }
-    return daysFrom(span.from, span.to).filter(
-        day => isMonthDay(day, rule.byMonthDay) && isWeekDay(day, rule.byDay, span)
-    )
 }
+
+const isInMonths = ({ monthKeys, monthOf }: Keyed, day: number) =>
+    monthKeys.size === 0 || monthKeys.has(monthOf(day).month)
 
 interface Period {
     /** The first day of the period */
     from: number
     days: number[]
+    /** The number of days that the period looked at */
+    looked: number
 }
 
-function dailyPeriod(rule: Rule, anchor: Anchor, k: number): Period {
+/**
+ * The days of one month. With no `BYDAY` and no `BYMONTHDAY`: the day of the start, when the month has it. A position of
+ * `BYDAY` counts in `counted`, else in the month.
+ */
+function monthDays(rule: Keyed, month: Span, dayOfStart: number, counted = month) {
+    if (rule.byDay.length === 0 && rule.byMonthDay.length === 0) {
+        const day = month.from + dayOfStart - 1
+        return { days: day < month.to ? [day] : [], looked: 1 }
+    }
+    const length = month.to - month.from
+    const days = daysFrom(month.from, month.to).filter(
+        day => isMonthDay(rule, day - month.from + 1, length) && isWeekDay(rule, day, counted)
+    )
+    return { days, looked: length }
+}
+
+function isDayOfMonth(rule: Keyed, day: number) {
+    if (rule.monthDayKeys.size === 0) return true
+    const { from, to } = rule.monthOf(day)
+    return isMonthDay(rule, day - from + 1, to - from)
+}
+
+function dailyPeriod(rule: Keyed, anchor: Anchor, k: number): Period {
     const from = anchor.day + k * rule.interval
     const isWanted =
-        isInMonths(from, rule.byMonth) &&
-        isMonthDay(from, rule.byMonthDay) &&
-        isWeekDay(from, rule.byDay, { from, to: from + 1 })
-    return { from, days: isWanted ? [from] : [] }
+        isInMonths(rule, from) &&
+        isDayOfMonth(rule, from) &&
+        isWeekDay(rule, from, { from, to: from + 1 })
+    return { from, days: isWanted ? [from] : [], looked: 1 }
 }
 
 const weekOf = (day: number, weekStart: number) => day - modulo(weekdayOf(day) - weekStart, 7)
 
-function weeklyPeriod(rule: Rule, anchor: Anchor, k: number): Period {
+function weeklyPeriod(rule: Keyed, anchor: Anchor, k: number): Period {
     const from = weekOf(anchor.day, rule.weekStart) + 7 * k * rule.interval
-    const weekdays = rule.byDay.length
-        ? rule.byDay.map(wanted => wanted.day)
-        : [weekdayOf(anchor.day)]
-    const days = weekdays
-        .map(weekday => from + modulo(weekday - rule.weekStart, 7))
-        .sort((a, b) => a - b)
-    return { from, days: days.filter(day => isInMonths(day, rule.byMonth)) }
+    const days: number[] = []
+    for (const offset of rule.weekOffsets) {
+        if (isInMonths(rule, from + offset)) days.push(from + offset)
+    }
+    return { from, days, looked: rule.weekOffsets.length }
 }
 
-function monthlyPeriod(rule: Rule, anchor: Anchor, k: number): Period {
-    const span = monthSpan(anchor.wall.year, anchor.wall.month + k * rule.interval)
-    const days = isInMonths(span.from, rule.byMonth) ? monthDays(rule, span, anchor.wall.day) : []
-    return { from: span.from, days }
+function monthlyPeriod(rule: Keyed, anchor: Anchor, k: number): Period {
+    const index = anchor.wall.month + k * rule.interval
+    if (rule.monthKeys.size > 0 && !rule.monthKeys.has(modulo(index - 1, 12) + 1)) {
+        return { from: dayNumber(anchor.wall.year, index, 1), days: [], looked: 1 }
+    }
+    const span = monthSpan(anchor.wall.year, index)
+    return { from: span.from, ...monthDays(rule, span, anchor.wall.day) }
 }
 
-// The months in which a yearly rule looks for its days. Null: a `BYDAY` with no month counts in the whole year
-function yearlyMonths(rule: Rule, anchor: Anchor): number[] | null {
+// The months in which a yearly rule looks for its days
+function yearlyMonths(rule: Rule, anchor: Anchor): number[] {
     if (rule.byMonth.length) return rule.byMonth
-    if (rule.byMonthDay.length) return daysFrom(1, 13)
-    return rule.byDay.length ? null : [anchor.wall.month]
+    const isEachMonth = rule.byMonthDay.length > 0 || rule.byDay.length > 0
+    return isEachMonth ? daysFrom(1, 13) : [anchor.wall.month]
 }
 
-function yearlyPeriod(rule: Rule, anchor: Anchor, k: number): Period {
+function yearlyPeriod(rule: Keyed, anchor: Anchor, k: number): Period {
     const year = anchor.wall.year + k * rule.interval
     const span = { from: dayNumber(year, 1, 1), to: dayNumber(year + 1, 1, 1) }
-    const months = yearlyMonths(rule, anchor)
-    if (months === null) {
-        const days = daysFrom(span.from, span.to).filter(day => isWeekDay(day, rule.byDay, span))
-        return { from: span.from, days }
-    }
-    const days = months.flatMap(month => monthDays(rule, monthSpan(year, month), anchor.wall.day))
-    return { from: span.from, days: days.sort((a, b) => a - b) }
+    // RFC 5545: with no `BYMONTH`, a position of `BYDAY` counts in the whole year
+    const counted = rule.byMonth.length ? undefined : span
+    const months = yearlyMonths(rule, anchor).map(month =>
+        monthDays(rule, monthSpan(year, month), anchor.wall.day, counted)
+    )
+    const days = months.flatMap(month => month.days).sort((a, b) => a - b)
+    const looked = months.reduce((sum, month) => sum + month.looked, 0)
+    return { from: span.from, days, looked }
 }
 
 const PERIODS = {
@@ -156,12 +227,9 @@ const PERIODS = {
 }
 
 // `BYSETPOS` takes days out of the whole set of a period, also of days before the start
-function setPositions(days: number[], positions: number[]) {
-    if (positions.length === 0) return days
-    const picked = positions
-        .map(position => days.at(position > 0 ? position - 1 : position))
-        .filter(day => day !== undefined)
-    return [...new Set(picked)].sort((a, b) => a - b)
+function setPositions(days: number[], { setPosKeys }: Keyed) {
+    if (setPosKeys.size === 0) return days
+    return days.filter((_, i) => setPosKeys.has(i + 1) || setPosKeys.has(i - days.length))
 }
 
 /** The number of the period that has the day, or of the one before it. A walk with no `COUNT` starts there. */
@@ -230,7 +298,7 @@ const START_PLACE: Place = { k: 0, count: 1 }
  * A rule with `COUNT` must know how many instances are before the range. This counts the whole cycles of periods before
  * `day` by arithmetic, and no more than `COUNT` permits. The walk reads the rest. Null: no work is left for it.
  */
-function jumpTo(rule: Rule, anchor: Anchor, day: number, work?: Work): Place | null {
+function jumpTo(rule: Keyed, anchor: Anchor, day: number, work?: Work): Place | null {
     const cycle = cycleOf(rule, anchor)
     if (rule.count === null || cycle === null) return START_PLACE
     // Period 0 has days before the start, so the cycles count from period 1
@@ -297,8 +365,9 @@ export function walk(
     }
 
     add(event.start, anchor.day)
-    const rule = event.recurrence ? parseRule(event.recurrence) : null
-    if (rule === null) return { occurrences, steps }
+    const parsed = event.recurrence ? parseRule(event.recurrence) : null
+    if (parsed === null) return { occurrences, steps }
+    const rule = keyed(parsed, anchor)
 
     const instantOf = (day: number) => {
         const date = utcWall(day * DAY + anchor.time)
@@ -316,13 +385,15 @@ export function walk(
     let { k, count } = place
     const cost = periodCost(rule, anchor)
 
-    for (; steps < MAX_PERIODS; k++) {
+    for (let looked = 0; looked < MAX_DAYS; k++) {
         if (!spend(work, cost)) return { occurrences, steps, isCut: true }
         const period = PERIODS[rule.freq](rule, anchor, k)
         // `!(<=)` also stops at a date that is too far for `Date`
         if (!(period.from <= lastNear)) break
         steps++
-        for (const day of setPositions(period.days, rule.bySetPos)) {
+        // A period with no day also counts, so that the walk always ends
+        looked += Math.max(1, period.looked)
+        for (const day of setPositions(period.days, rule)) {
             if (day <= anchor.day) continue
             const isOver =
                 count === rule.count ||
