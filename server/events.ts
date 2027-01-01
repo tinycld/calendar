@@ -2,6 +2,7 @@ import { hooks, reject } from 'ferrobase:server'
 // By the package name: the app imports the files of `recurrence.ts` too
 import { recurrenceEnd } from '@tinycld/calendar/shared/recurrence-end'
 import { visibilityOfText } from '../shared/ics-class.ts'
+import { keepAuthor } from './author.ts'
 
 // The UID of a busy copy. A writer with such a UID on another event could stop an event from becoming private, because a
 // UID is there one time in a calendar
@@ -22,10 +23,8 @@ function refuseBadRange(start: number, ends: number) {
 }
 
 hooks.before('calendar/events', 'create', ({ record, authority, user }) => {
-    if (authority === 'user') {
-        refuseCopyUid(record.ical_uid)
-        if (user !== null) record.created_by = user.id
-    }
+    if (authority === 'user') refuseCopyUid(record.ical_uid)
+    keepAuthor({ record, old: null, authority, user })
     record.updated = Date.now()
     // A busy copy has the values of its event
     if (record.is_busy_copy) return
@@ -40,12 +39,10 @@ hooks.before('calendar/events', 'create', ({ record, authority, user }) => {
     record.visibility = visibilityOfText(record.ics, null, record.visibility)
 })
 
-hooks.before('calendar/events', 'update', ({ record, old, authority }) => {
-    if (authority === 'user') {
-        refuseCopyUid(record.ical_uid)
-        // The field rule of `created_by` permits `db.as(user)`, and no user changes the creator of an event
-        record.created_by = old.created_by
-    }
+hooks.before('calendar/events', 'update', ({ record, old, authority, user }) => {
+    if (authority === 'user') refuseCopyUid(record.ical_uid)
+    // The field rule of `created_by` permits `db.as(user)`, and no user changes the creator of an event
+    keepAuthor({ record, old, authority, user })
     if (!record.is_busy_copy) {
         refuseBadRange(record.start, record.ends)
         if (record.ics && record.ics !== old.ics) {
