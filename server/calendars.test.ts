@@ -485,8 +485,8 @@ describe('the function that deletes', () => {
         ])
     })
 
-    // One transaction with each of these rows cannot pass the limit of the hook of the guests
-    test('events with 1,200 guest rows go in parts', async () => {
+    // Above the bound of a direct delete because of the guests, not of the events
+    test('the job removes 12 events with 1,200 guest rows', async () => {
         const owner = await newUser()
         const calendar = await newCalendar(owner)
         const events = await fill(owner, calendar, 12)
