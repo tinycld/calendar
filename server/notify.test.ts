@@ -7,8 +7,9 @@ import {
     settleJobs,
     type TestServer,
     testClients,
+    untilPasses,
 } from '@tinycld/core/server-test-helpers'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest'
 import { type ServerWithDatabase, startWithDatabase } from '../tests/server-database'
 import {
     CALENDARS,
@@ -95,6 +96,114 @@ describe('a new member', () => {
         expect(await noticesOf(viewer, 'calendar_invite')).toEqual([])
         expect(await noticesOf(viewer, 'calendar_event_invite')).toEqual([])
     })
+})
+
+/** `_jobs` drops a job that ends, so a trigger counts the withdraw jobs of core that come. */
+function countWithdrawJobs() {
+    withDatabase(database =>
+        database.exec(`
+            CREATE TABLE test_withdraws (name TEXT);
+            CREATE TRIGGER test_withdraws AFTER INSERT ON _jobs WHEN new.name = 'calendar.notify.withdraw'
+            BEGIN INSERT INTO test_withdraws VALUES (new.name); END;
+        `)
+    )
+    onTestFinished(() =>
+        withDatabase(database =>
+            database.exec('DROP TRIGGER test_withdraws; DROP TABLE test_withdraws')
+        )
+    )
+    return () =>
+        Number(
+            withDatabase(database =>
+                database.prepare('SELECT count(*) AS total FROM test_withdraws').get()
+            )?.total
+        )
+}
+
+describe('a delete of many events', () => {
+    const write = (who: SignedInClient, ids: string[]) =>
+        who.connection.write(ids.map(id => ({ op: 'delete', collection: EVENTS, id })))
+
+    const many = async (who: SignedInClient, calendar: { id: string }) => {
+        const events = Array.from({ length: 40 }, () => eventIn(calendar))
+        await who.connection.write(events.map(row => ({ op: 'insert', collection: EVENTS, row })))
+        return events
+    }
+
+    test('makes no job of core for an event with no notification', async () => {
+        const { owner, calendar } = await team(clients)
+        const events = await many(owner, calendar)
+        await settleJobs(server)
+        const jobs = countWithdrawJobs()
+
+        await write(
+            owner,
+            events.map(row => row.id)
+        )
+        await settleJobs(server)
+        expect(jobs()).toBe(0)
+    })
+
+    test('makes one job for each event that has one', async () => {
+        const { owner, calendar } = await team(clients)
+        const other = await clients.signIn('member')
+        const events = await many(owner, calendar)
+        const [first, second] = events
+        if (!first || !second) throw new Error('no events')
+        await insert(owner, GUESTS, await guestFor(first, other))
+        await insert(owner, GUESTS, await guestFor(second, other))
+        expect(await noticesOf(other, 'calendar_event_invite')).toHaveLength(2)
+        const jobs = countWithdrawJobs()
+
+        await write(
+            owner,
+            events.map(row => row.id)
+        )
+        expect(await noticesOf(other, 'calendar_event_invite')).toEqual([])
+        expect(jobs()).toBe(2)
+    })
+})
+
+// The delete asks which events have a notification, so a delivery that waits then must find the event gone
+test('a delivery that waits while its event is deleted writes nothing', async () => {
+    const { owner, calendar, event } = await team(clients)
+    const other = await clients.signIn('member')
+    await settleJobs(server)
+    const delivery = 'calendar.notify.deliver'
+    withDatabase(database =>
+        database.exec(`
+            CREATE TRIGGER test_hold AFTER INSERT ON _jobs WHEN new.name = '${delivery}'
+            BEGIN UPDATE _jobs SET run_at = run_at + 3600000 WHERE id = new.id; END;
+        `)
+    )
+    const release = () =>
+        withDatabase(database => {
+            database.exec('DROP TRIGGER IF EXISTS test_hold')
+            database.prepare('UPDATE _jobs SET run_at = ? WHERE name = ?').run(Date.now(), delivery)
+        })
+    onTestFinished(release)
+    const waiting = (name: string) =>
+        Number(
+            withDatabase(database =>
+                database.prepare('SELECT count(*) AS total FROM _jobs WHERE name = ?').get(name)
+            )?.total
+        )
+
+    await insert(owner, GUESTS, await guestFor(event, other))
+    await untilPasses(() => expect(waiting(delivery)).toBe(1))
+    await remove(owner, EVENTS, event.id)
+    await untilPasses(() => expect(waiting('calendar.withdraw')).toBe(0))
+    expect(waiting(delivery)).toBe(1)
+
+    release()
+    // A job that comes wakes the server for the one that was held
+    const next = await insert(owner, EVENTS, eventIn(calendar))
+    await insert(owner, GUESTS, await guestFor(next, other))
+    await untilPasses(() => expect(waiting(delivery)).toBe(0))
+    // The held delivery is gone too, and only the one of the event that is there wrote a row
+    expect((await noticesOf(other, 'calendar_event_invite')).map(row => row.record_id)).toEqual([
+        next.id,
+    ])
 })
 
 describe('a new guest', () => {
