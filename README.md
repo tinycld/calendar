@@ -73,7 +73,7 @@ node packages/calendar/tests/measure/work.measure.ts
 
 Measure on a quiet machine, and write `uptime` before and after.
 
-The numbers of 2027-01-01 on an M4 Pro, with Ferrobase 3569d9f67. Each is the middle of 20 runs in ms. The new stack has three measures, at a load of 7 to 29. The old stack (PocketBase) has one, at a load of 14 to 31.
+The numbers of 2027-01-01 on an M4 Pro, with Ferrobase 3569d9f67. Each is the middle of 20 runs in ms. The new stack has three measures, at a load of 7 to 29. The old stack (PocketBase) has one, at a load of 14 to 23.
 
 | Measure | New | Old |
 |---|---|---|
@@ -83,10 +83,11 @@ The numbers of 2027-01-01 on an M4 Pro, with Ferrobase 3569d9f67. Each is the mi
 | Save | 42, 46, 57 | 71 |
 | CalDAV `PUT` | 3.1, 8.0, 3.0 | 2.5 |
 | CalDAV `calendar-query`, one month | 32, 82, 33 | 131 |
-| CalDAV `calendar-query`, whole calendar | 66, 147, 59 | 131 |
-| Memory of the server, MB | 248 to 437 | 63 to 116 |
+| CalDAV `calendar-query`, whole calendar | 66, 147, 59 | 131, see below |
+| Memory, MB: after a start with the data, idle | 265, 248, 276 | 63 |
+| Memory, MB: after the seed and all measures | 432, 437, 432 | 116 |
 
-The CalDAV numbers of the second measure are two times slower or more, and the cause is not known. The old stack ignored the time range of a `calendar-query`.
+The CalDAV numbers of the second measure are two times slower or more, and the cause is not known. The old stack ignored the time range of a `calendar-query` and sent all 1,000 events, so its one number is for both rows.
 
 ## License
 
