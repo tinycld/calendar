@@ -113,6 +113,7 @@ CREATE INDEX "ix_calendar_guests:calendar" ON "calendar_guests" ("calendar");
 CREATE INDEX "ix_calendar_guests:_seq" ON "calendar_guests" ("_seq");
 CREATE TABLE "calendar_members" (
     "id" TEXT PRIMARY KEY NOT NULL,
+    "added_at" INTEGER CONSTRAINT "ck_calendar_members_added_at" CHECK ("added_at" BETWEEN -8640000000000000 AND 8640000000000000),
     "calendar" TEXT NOT NULL REFERENCES "calendar_calendars"("id") ON DELETE CASCADE,
     "color" TEXT,
     "role" TEXT NOT NULL CONSTRAINT "ck_calendar_members_role" CHECK ("role" IN ('manager', 'editor', 'viewer')),

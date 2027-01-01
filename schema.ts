@@ -100,6 +100,8 @@ const members = collection({
         user: relation('users', { required: true, onDelete: 'cascade' }),
         role: enumOf(['manager', 'editor', 'viewer'], { required: true }),
         color: text(),
+        // The removal of an owner with no new owner takes the oldest manager
+        added_at: date(),
     },
     indexes: [{ fields: ['calendar', 'user'], unique: true }, { fields: ['user'] }],
     rules: {
@@ -112,7 +114,7 @@ const members = collection({
         delete: (member): RuleExpr => or(eq(member.user, user.id), manages(member.calendar)),
     },
     // Judged on the stored row: no user changes the own role
-    fieldRules: { role: { write: member => ne(member.user, user.id) } },
+    fieldRules: { role: { write: member => ne(member.user, user.id) }, added_at: ofServer },
 })
 
 // No client writes a busy copy

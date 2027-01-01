@@ -1,11 +1,13 @@
 import { newId } from '@ferrobase/client'
 import {
     insert,
+    remove,
     rows,
     type SignedInClient,
     settleJobs,
     type TestServer,
     testClients,
+    update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { type ServerWithDatabase, startWithDatabase } from '../tests/server-database'
@@ -80,6 +82,15 @@ async function removeUser(who: SignedInClient, transferTo?: SignedInClient) {
     const body = await answer.json()
     await settleJobs(server)
     return { status: answer.status, body }
+}
+
+async function disable(who: SignedInClient) {
+    const answer = await admin.fetch(`/api/auth/admin/users/${who.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ disabled: true }),
+    })
+    expect(answer.status).toBe(200)
 }
 
 async function selfDelete(who: SignedInClient) {
@@ -212,13 +223,83 @@ describe('a removal with no new owner', () => {
         expect(await ids(guest, CALENDARS)).not.toContain(calendar.id)
     })
 
-    test('with a manager the calendar stays, and the manager uses it', async () => {
+    test('a manager becomes the owner, and can delete the calendar', async () => {
         const { who, calendar, event } = await leaver()
         const manager = await newUser()
-        await join(who, calendar, manager, 'manager')
+        const viewer = await newUser()
+        const membership = await join(who, calendar, manager, 'manager')
+        await join(who, calendar, viewer, 'viewer')
+        await update(manager, MEMBERS, String(membership.id), { color: '#112233' })
         expect((await selfDelete(who)).status).toBe(200)
+        expect(await row(calendar)).toMatchObject({ owner: manager.id, color: '#112233' })
+        expect(membersOf(calendar)).toEqual([{ user: viewer.id, role: 'viewer' }])
+        expect(await ids(viewer, EVENTS)).toContain(event.id)
+        await remove(manager, CALENDARS, calendar.id)
+        expect(await row(calendar)).toBeNull()
+    })
+
+    test('a manager with no own color keeps the color of the calendar', async () => {
+        const { who, calendar } = await leaver()
+        const manager = await newUser()
+        await join(who, calendar, manager, 'manager')
+        await server.records.update(CALENDARS, calendar.id, { color: '#445566' })
+        expect((await selfDelete(who)).status).toBe(200)
+        expect(await row(calendar)).toMatchObject({ owner: manager.id, color: '#445566' })
+    })
+
+    test('the oldest membership of a manager counts', async () => {
+        const { who, calendar } = await leaver()
+        const first = await newUser()
+        const second = await newUser()
+        const later = await join(who, calendar, first, 'manager')
+        await join(who, calendar, second, 'manager')
+        await server.records.update(MEMBERS, String(later.id), { added_at: Date.now() + 60_000 })
+        await selfDelete(who)
+        expect(await row(calendar)).toMatchObject({ owner: second.id })
+        expect(membersOf(calendar)).toEqual([{ user: first.id, role: 'manager' }])
+    })
+
+    test('a member of the organization is before an older guest', async () => {
+        const { who, calendar } = await leaver()
+        const guest = await newUser('guest')
+        const member = await newUser()
+        await join(who, calendar, guest, 'manager')
+        await join(who, calendar, member, 'manager')
+        await selfDelete(who)
+        expect(await row(calendar)).toMatchObject({ owner: member.id })
+    })
+
+    test('a guest who is the only manager becomes the owner', async () => {
+        const { who, calendar } = await leaver()
+        const guest = await newUser('guest')
+        await join(who, calendar, guest, 'manager')
+        expect((await selfDelete(who)).status).toBe(200)
+        expect(await row(calendar)).toMatchObject({ owner: guest.id })
+    })
+
+    test('a disabled manager does not count', async () => {
+        const { who, calendar } = await leaver()
+        const off = await newUser()
+        await join(who, calendar, off, 'manager')
+        await disable(off)
+        const answer = await selfDelete(who)
+        expect(answer.status).toBe(409)
+        expect(answer.body.error.detail.reason).toBe('calendar_needs_owner')
         expect(await row(calendar)).toMatchObject({ owner: who.id })
-        expect(await ids(manager, EVENTS)).toContain(event.id)
+
+        const on = await newUser()
+        await join(who, calendar, on, 'manager')
+        expect((await selfDelete(who)).status).toBe(200)
+        expect(await row(calendar)).toMatchObject({ owner: on.id })
+    })
+
+    test('a personal calendar with a manager stays as it is', async () => {
+        const { who, personal } = await leaver()
+        const manager = await newUser()
+        await join(who, personal, manager, 'manager')
+        expect((await selfDelete(who)).status).toBe(200)
+        expect(await row(personal)).toMatchObject({ owner: who.id, personal_for: null })
+        expect(membersOf(personal)).toEqual([{ user: manager.id, role: 'manager' }])
     })
 
     test('the leaver leaves the calendars of others', async () => {

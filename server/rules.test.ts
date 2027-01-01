@@ -528,6 +528,19 @@ describe('the fields of the server', () => {
         expect(seen).not.toHaveProperty('ics_mark')
     })
 
+    test('no client sets the time of a membership', async () => {
+        const { owner, join } = await team(clients)
+        const editor = await join('editor')
+        for (const who of [owner, editor]) {
+            await expect(
+                update(who, MEMBERS, editor.membership, { added_at: 1 })
+            ).rejects.toMatchObject(denied)
+        }
+        const other = await clients.signIn('member')
+        const made = memberOf(await insert(owner, CALENDARS, calendarOf(owner)), other, 'viewer')
+        await expect(insert(owner, MEMBERS, { ...made, added_at: 1 })).rejects.toMatchObject(denied)
+    })
+
     test('the server writes the creator of an event', async () => {
         const { event, join } = await team(clients)
         const editor = await join('editor')
