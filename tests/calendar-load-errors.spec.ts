@@ -11,6 +11,7 @@ import { button } from './form-helpers'
 import {
     addEvent,
     calendarBox,
+    midnightOf,
     openCalendar,
     openLink,
     refuseSubscriptions,
@@ -62,7 +63,9 @@ test('a linked event that never answers ends in the error of a load', async ({
     const server = await startSecondServer()
     // Far from today, so no view has the event: only the link asks for it
     const day = seedDay(seedClock, 90)
-    const event = await addEvent(server, 'Silent', Date.parse(`${day}T07:00:00Z`))
+    const start = midnightOf(day)
+    const more = { ends: midnightOf(seedDay(seedClock, 91)), all_day: true }
+    const event = await addEvent(server, 'Silent', start, more)
     await page.clock.install()
     let isAsked = () => {}
     const asked = new Promise<void>(resolve => {
@@ -77,9 +80,11 @@ test('a linked event that never answers ends in the error of a load', async ({
         })
     })
     await openCalendar(page, { startAt: server.url })
-    // No date in the link: the views wait for the event to know the day
-    await openLink(page, { event })
+    // An instant at midnight UTC and no date: it can be an all-day event or a timed one, so the views wait for the
+    // event to know the day
+    await openLink(page, { event, at: String(start) })
     await asked
+    await expect(page.getByTestId('calendar-date-label')).toHaveText('')
     await page.clock.fastForward(5_000)
 
     await expect(page.getByText('The event of this link did not load.')).toBeVisible()
