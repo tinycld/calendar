@@ -409,6 +409,45 @@ test('a press on a slot opens quick create, and More options keeps the title', a
     await expect(field(page, 'Start time')).toHaveValue('04:30')
 })
 
+test('a form with a title and no calendar takes a calendar that comes later', async ({
+    page,
+    seedClock,
+    server,
+    newMember,
+}) => {
+    // A new member of this test only, so the server of the worker will do
+    const { id: user, email, password } = await newMember('member')
+    await loginAs(page, email, password)
+    await navigateToPackage(page, 'calendar')
+    await showView(page, 'Day')
+    const column = page.getByTestId(`day-column-${seedDay(seedClock)}`)
+    await column.click({ position: { x: 40, y: 6 * 60 + 10 } })
+    await field(page, 'Title').fill('Waits for a calendar')
+    await field(page, 'Title').press('ControlOrMeta+Shift+Enter')
+    await expect(heading(page, 'New Event')).toBeVisible()
+
+    // The form opens again, with the title of quick create, while the user can write in no calendar
+    await button(page, 'Back').click()
+    const confirm = page.getByRole('dialog', { name: 'Leave without saving?' })
+    await confirm.getByRole('button', { name: 'Leave', exact: true }).click()
+    await expect(dateLabel(page)).toBeVisible()
+    const access = await server.records.create('core/org_pkg_access', {
+        user,
+        pkg: 'calendar',
+        access: 'readonly',
+    })
+    await expect(page.getByText('+ Create', { exact: true })).toHaveCount(0)
+    await page.goForward()
+    await expect(field(page, 'Title')).toHaveValue('Waits for a calendar')
+    const problem = page.getByText('You cannot add an event to a calendar.')
+    await expect(problem).toBeVisible()
+
+    await server.records.delete('core/org_pkg_access', String(access.id))
+    await expect(problem).toHaveCount(0)
+    await saveForm(page)
+    await expect(blocks(page, 'Waits for a calendar')).toHaveCount(1)
+})
+
 test('c opens the new event form, and ⇧C in Schedule opens quick create', async ({ page }) => {
     await openCalendar(page)
     await page.keyboard.press('c')
