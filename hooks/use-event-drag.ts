@@ -46,7 +46,7 @@ export function useEventDrag(target: DragTarget) {
     const [offset, setOffset] = useState<Offset | null>(null)
     // Not `wasDragged` of the gesture: that stays until the next press on the same handle, and the edge is another one
     const hasDragged = useRef(false)
-    // A refusal takes the change back, and shows the message of the server
+    // A refusal takes the change back, and `showWriteError` tells the user what did not occur
     const save = useMutation({
         mutationFn: function* ({
             times,
