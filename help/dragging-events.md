@@ -1,29 +1,29 @@
 ---
-title: Rescheduling events by dragging
-summary: Drag to move an event to a new time or day, or resize it to change its duration
+title: Moving events by dragging
+summary: Drag an event to another time or day, or drag its edge to change its length
 tags: [drag, resize, reschedule, move, duration, time]
 order: 40
 ---
 
-## To change an event's time or duration
+## Where you can drag
 
-In **Day** and **Week** views, events can be rescheduled directly on the grid — no need to open the edit form.
+Use the **Day** or **Week** view. On a phone, the Week view has the name **3 Day**.
 
-- On the web, drag with a mouse. In a web browser, a finger scrolls the grid and does not drag: open the event and edit it in the form.
+- In a web browser, drag with a mouse. A finger scrolls the grid and does not drag. Open the event and choose **Edit event**.
 - In the phone app, press and hold an event for a moment, then drag it. A swipe scrolls the grid, and a tap opens the event.
 
-### Move an event
+## To move an event
 
-Drag the body of an event up or down to change its **start time**. The event keeps its duration as it moves. With more than one day on the screen, dragging left or right also moves the event to a different **day**.
+Drag the event up or down to change its start time. Its length stays the same. When more than one day shows, drag it left or right to move it to another day.
 
-### Resize an event
+## To change the length
 
-Drag the **bottom edge** of an event to change its **end time** — that is, make it longer or shorter. The start time stays put. An event can't be shrunk below 15 minutes.
+Drag the lower edge of the event. The start stays. An event cannot become shorter than 15 minutes.
 
-Both gestures snap to the nearest **15 minutes**, and the event stays within the visible grid. The new time is saved as soon as you release.
+Times go in steps of 15 minutes. The app saves the change when you release.
 
-## What you can't drag yet
+## What you cannot drag
 
-- **Repeating events** can't be dragged. Open the event and edit its time in the form instead — changing a single occurrence of a series isn't supported here yet.
-- Events on **subscribed (read-only) calendars** can't be moved or resized.
-- Events you can't change can't be dragged: events on a calendar you only view, and events under **Invitations**.
+- A repeated event. Open it and edit the time in the form. The change is for all its dates.
+- An all-day event.
+- An event that you cannot change: on a calendar where you are a viewer, or under **Invitations**.

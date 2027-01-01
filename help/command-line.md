@@ -1,132 +1,101 @@
 ---
 title: Calendar from the command line
-summary: Check your agenda, add and delete events, RSVP, and move calendars as .ics files from a terminal.
-tags: [cli, terminal, automation, ical, ics, export, import, agenda]
+summary: Read and change your events from a terminal with ferrobase remote
+tags: [cli, terminal, automation, script]
 order: 110
 ---
 
-The `tinycld` command line tool includes a `calendar` command group when the
-Calendar package is installed. Everything below assumes that you have the tool
-and that you are logged in.
+To read or change events from a terminal, use `ferrobase remote`. Calendar has no commands of its own. The commands need the `ferrobase` program of your server's version, from your administrator.
 
-Calendars can be named by id or by name, so `--calendar Work` works as well as
-`--calendar cal123`. Events are addressed by id, shown in the last column of
-`agenda`, `events`, and `show`.
+## Sign in
 
-## What you can do depends on your role
-
-Every calendar you can see is one you are a member of, and your role decides
-what the commands will let you do:
-
-| Role | Can |
-|---|---|
-| viewer | read the calendar and export it |
-| editor | also add, change, and delete events, and import |
-| owner | also manage the calendar itself |
-
-`tinycld calendar list` shows your role for each calendar, so check there
-first if a write is refused.
-
-## Looking at your schedule
+Put your password in a variable, then sign in:
 
 ```
-tinycld calendar agenda                  # the next 7 days, all calendars
-tinycld calendar agenda --days 30        # look further ahead
-tinycld calendar agenda --calendar Work  # just one calendar
-tinycld calendar list                    # your calendars and your role on each
+read -rs PASSWORD
+printf '%s\n' "$PASSWORD" | ferrobase remote login --url https://{{server-host}} --email YOUR_EMAIL --password-stdin
+ferrobase remote status
 ```
 
-`agenda` starts from right now, so a meeting that has already finished today
-does not appear. For an explicit window — including the past — use `events`:
+If your account has two-step verification, give the code of the second factor too:
 
 ```
-tinycld calendar events --from 2026-08-01 --to 2026-09-01
-tinycld calendar show evt123             # one event, every field and guest
+read -rs PASSWORD
+read -r CODE
+printf '%s\n%s\n' "$PASSWORD" "$CODE" | ferrobase remote login --url https://{{server-host}} --email YOUR_EMAIL --password-stdin --mfa-code-stdin
 ```
 
-The range is half-open: an event starting exactly at `--to` is not included.
+## Times
 
-Without `--calendar`, `agenda` and `events` also show the events you are
-invited to on calendars you are not a member of. Their CALENDAR column is
-empty, because you cannot see that calendar.
+`start` and `ends` are in milliseconds since 1 January 1970, UTC. To get the number for a time in UTC, add `000` to the result of this command.
 
-## Adding and removing events
+On macOS:
 
 ```
-tinycld calendar add --calendar Work --title Standup --start "2026-08-20 09:30"
-tinycld calendar add --calendar Work --title Offsite --start 2026-09-01 --all-day
-tinycld calendar add --calendar Work --title Review --start "2026-08-21 14:00" \
-    --end "2026-08-21 15:30" --location "Room 4" \
-    --guest ada@example.com --guest grace@example.com
-tinycld calendar rm evt123
+date -j -u -f '%Y-%m-%d %H:%M:%S' '2027-03-01 09:00:00' +%s
 ```
 
-Times accept `2026-08-20`, `"2026-08-20 14:30"`, or a full RFC3339 timestamp.
-Without `--end` an event lasts an hour, or the whole day with `--all-day`.
-`--recurrence` takes `daily`, `weekly`, `monthly`, or `yearly`, and
-`--reminder` takes minutes before the start.
-
-Calendar events have no trash, so `rm` asks for confirmation naming the event
-and its date. Pass `--yes` in scripts.
-
-## Replying to invitations
+On Linux:
 
 ```
-tinycld calendar rsvp evt123 yes
-tinycld calendar rsvp evt123 maybe
+date -u -d '2027-03-01 09:00' +%s
 ```
 
-Answers are `yes`, `no`, or `maybe`. You must already be on the event's guest
-list — the command replies to an invitation rather than adding you to one.
-In the app, the same answer is **Going?** on the event (see
-[Inviting guests and answering invitations](help://calendar:guests)).
+## List events
 
-## Moving calendars in and out
+First, find the id of your calendar:
 
 ```
-tinycld calendar export --calendar Work --out work.ics
-tinycld calendar export --calendar Work > backup.ics
-tinycld calendar import --calendar Work work.ics
+ferrobase remote record list calendar/calendars --fields name,personal_for --order name
 ```
 
-Export writes a calendar as a standard iCalendar (`.ics`) file, which any
-other calendar application can read. When `--out` names a file that already
-exists, export asks before overwriting it; pass `--yes` in scripts to skip
-the prompt.
-
-Import matches each event on its UID, so re-importing a file you exported
-updates those events instead of duplicating them. An event that cannot be read
-is reported and skipped rather than failing the whole file. Importing needs
-editor or owner access — being able to read a calendar is not enough.
-
-To follow a calendar that someone else keeps updated, subscribe to its URL
-instead of importing once — in the app, use **Subscribe to calendar** near the
-bottom of the calendar sidebar. To keep a desktop or phone client
-continuously in sync, use CalDAV — see
-[Connecting a calendar client](help://calendar:caldav).
-
-## Searching
-
-There is no `calendar search` command. Events are part of the app-wide
-search instead: press `/` in the app and type `calendar:` to scope the
-palette to your events, or from the terminal run
+Then list its events that start after a time:
 
 ```
-tinycld search "calendar: standup"
+ferrobase remote record list calendar/events --where '{"calendar":{"_eq":"CALENDAR_ID"},"start":{"_gte":1803891600000}}' --order start --fields title,start,ends --limit 20
 ```
 
-Both match on an event's title, description, and location. See
-[Searching across packages](help://core:search).
+A repeated event shows one time, with the start of its first date. To find it, leave out the `start` part.
 
-## Scripting
+## Add an event
 
-Every command accepts `--json` for stable, machine-readable output. `list`
-adds `role` and `kind` (`calendar` or `subscription`) to each calendar, and
-`agenda`, `events`, and `show` add `calendar_name` to each event alongside
-the calendar id. `role` is the field to check before scripting a write,
-since it decides whether the server will accept one:
+Each event needs a calendar, a start, an end and a new UID:
 
 ```
-tinycld calendar agenda --json | jq '.[].title'
-tinycld calendar list --json | jq '.[] | select(.role != "viewer") | .name'
+ferrobase remote record create calendar/events --data '{"calendar":"CALENDAR_ID","title":"Dentist","start":1803891600000,"ends":1803895200000,"ical_uid":"'"$(uuidgen)"'"}'
+```
+
+The answer has the `id` of the event. Other fields are `location`, `description`, `reminder_minutes`, `recurrence` (such as `FREQ=WEEKLY`) and `visibility` (`default`, `public` or `private`).
+
+For an all-day event, add `"all_day":true`. `start` is then midnight UTC of the first day, and `ends` is midnight UTC of the day after the last day.
+
+## Change an event
+
+```
+ferrobase remote record update calendar/events EVENT_ID --data '{"title":"Dentist, second visit","location":"Room 4"}'
+ferrobase remote record update calendar/events EVENT_ID --data '{"start":1803898800000,"ends":1803902400000}'
+```
+
+A change of a repeated event is for all its dates.
+
+## Delete an event
+
+**This deletes the event for good. You cannot get it back.**
+
+```
+ferrobase remote record delete calendar/events EVENT_ID --yes
+```
+
+## Scripts
+
+Add `--json` to get one JSON document.
+
+```
+ferrobase remote --json record list calendar/events --fields title --limit 5
+```
+
+## Sign out
+
+```
+ferrobase remote logout
 ```

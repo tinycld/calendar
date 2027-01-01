@@ -1,102 +1,75 @@
 ---
-title: Connecting a calendar client (CalDAV)
-summary: Sync your calendars with Apple Calendar, Thunderbird, DAVx5, or GNOME Calendar
-tags: [caldav, sync, apple-calendar, davx5, thunderbird, gnome, mobile]
+title: Connecting a calendar app (CalDAV)
+summary: Sync your calendars with the calendar of a phone or computer
+tags: [caldav, sync, apple-calendar, davx5, thunderbird, gnome, phone]
 order: 80
 ---
 
-## What CalDAV gives you
+## What you need
 
-CalDAV is a standard for syncing calendars. Once you connect a CalDAV client to TinyCld:
+- The address: `https://{{server-host}}/dav/`
+- Your user name: the email address of your account.
+- A password: make an [app password](help://core:security-app-passwords).
 
-- **Two-way sync** — an event created on your phone shows up in the web UI within seconds, and vice versa.
-- **Every calendar you're a member of** appears in your client — personal and shared. Your role carries over: on a calendar where you're a viewer, clients see the events but writes are refused.
-- **Offline access** — most clients cache locally and sync when back online.
-- Anything on your OS that reads the system calendar (widgets, meeting joins, notifications) can use your TinyCld events.
+Some apps need only the server name, `{{server-host}}`.
 
-## Connection settings
+## iPhone, iPad and Mac
 
-| Setting | Value |
-|---|---|
-| **Server** | `{{server-host}}` |
-| **Endpoint URL** (clients that ask for one) | `https://{{server-host}}/dav/calendar/` |
-| **Username** | your TinyCld username |
-| **Password** | your TinyCld password, or an [app password](help://core:security-app-passwords) if two-step verification is on |
-
-The server is your TinyCld web address — the hostname in your browser's address bar, shown above. Most clients auto-discover the rest via `/.well-known/caldav`; your calendars live under `/dav/calendar/u/cal/`.
-
-If you connected a client before, with the address `https://{{server-host}}/calendar/`, you do not need to change it: that address still works.
-
-## Connecting Apple Calendar (macOS)
-
-1. Open **Calendar**.
-2. **Calendar → Settings → Accounts → +**.
-3. Pick **Other CalDAV Account…**, click **Continue**.
-4. Account Type: **Automatic**.
-5. Username: your TinyCld username.
-6. Password: your TinyCld password.
-7. Server address: `{{server-host}}` (no `https://`, no path — Calendar auto-discovers via `/.well-known/caldav`).
-8. Click **Sign In**.
-
-Each TinyCld calendar you're a member of appears in the sidebar under the new account.
-
-## Connecting Apple Calendar (iOS / iPadOS)
-
-1. **Settings → Calendar → Accounts → Add Account → Other → Add CalDAV Account**.
+1. Open the settings of your calendar accounts, and add an account of the type **CalDAV**.
 2. Server: `{{server-host}}`.
-3. User Name: your TinyCld username.
-4. Password: your TinyCld password.
-5. Description: anything you like (e.g. "TinyCld").
-6. Tap **Next** — iOS validates and finishes setup.
+3. Type your email and the app password.
 
-## Connecting DAVx5 (Android)
+## Android with DAVx5
 
-DAVx5 is the standard third-party CalDAV/CardDAV client for Android.
+1. In DAVx5, add an account with a URL and a user name.
+2. Base URL: `https://{{server-host}}/dav/`.
+3. Type your email and the app password.
+4. Turn on the calendars that you want to sync.
 
-1. Open **DAVx5** and tap **+ Add account**.
-2. Choose **Login with URL and user name**.
-3. Base URL: `https://{{server-host}}/dav/calendar/`.
-4. User name: your TinyCld username.
-5. Password: your TinyCld password.
-6. Tap **Login**, then **Create account**.
-7. Open the account's **CALDAV** tab and enable the calendars you want synced.
+## Thunderbird and GNOME
 
-DAVx5 exposes them to Android's system calendar; any calendar app picks them up.
+Add a CalDAV calendar. Use the address `https://{{server-host}}/dav/`, your email and the app password.
 
-## Connecting Thunderbird
+## If you set up an account before
 
-1. **Calendar → New Calendar → On the Network**.
-2. Username: your TinyCld username.
-3. Location: `https://{{server-host}}/dav/calendar/`.
-4. Click **Find Calendars**, enter your password when prompted.
-5. Tick the calendars to subscribe to, then **Subscribe**.
+An account with an address that ends in `/calendar/` does not work any more. Remove it from the device, then add it again with the address above.
 
-## Connecting GNOME Calendar / Evolution
+## Your calendars on the device
 
-1. Open **Evolution** (or **GNOME Online Accounts** in Settings).
-2. **Edit → Accounts → Add → CalDAV**.
-3. URL: `https://{{server-host}}/dav/calendar/`.
-4. Username: your TinyCld username.
-5. Click **Find** to discover the calendars, then check the ones you want.
+The device shows your own calendars and the calendars that are shared with you. On a calendar where you are a **Viewer**, you can read and you cannot change. A private event of another person shows there only as **Busy**, with its time.
 
-GNOME Calendar reads from Evolution's calendars, so they appear there automatically.
+A calendar that you make on the device is also a calendar in TinyCld. A color that you set on the device is your own color: other persons keep theirs.
 
-## What's synced
+An event that you are a guest of, on a calendar that is not shared with you, does not show on the device. There is no "Invitations" calendar there. Open TinyCld to see it and to answer.
 
-Events sync with their title, description, location, start/end times, all-day flag, recurrence rule, guests, reminder, and busy/visibility status. Calendar names and descriptions sync too.
+## What syncs
 
-A **private** event syncs in full only to the person who created it, to the calendar's owners and editors, and to the people invited to it. Other members get only the time, titled "Busy" — the same as in the web app. A search, filter, or sort order does not show them the hidden details either.
+Title, description, place, start, end, all day, time zone, repeat and the Busy or Free status sync in both directions.
 
-If you are invited to an event on a calendar you are not a member of, your client shows it in a read-only calendar named **Invitations**. Answer the invitation in the TinyCld app; the client cannot change events in that calendar.
+## What does not sync yet
 
-Membership and roles are **not** manageable over CalDAV — invite people and change roles in the web UI. A color you set in a CalDAV client becomes your own color for that calendar in TinyCld, whatever your role; other members keep their own colors. Your client shows your own color, or the calendar's color if you have not picked one. Only an owner can rename a calendar from a client.
+- **Guests.** Guests of TinyCld do not show on the device, and guests that you add on the device do not show in TinyCld.
+- **Reminders.** A reminder of TinyCld is not an alarm on the device. An alarm of the device does not show in TinyCld, and TinyCld sends no reminder for it.
+- **One date of a repeated event.** If you move, change or delete only one date on the device, TinyCld still shows that date as before.
 
-## Troubleshooting
+## Private events
 
-- **Auth failed** — use your TinyCld sign-in credentials (username, and your regular password). There is no separate "CalDAV password". With two-step verification on, use an [app password](help://core:security-app-passwords).
-- **Client can't find the account** — enter the server as `{{server-host}}` with no path and let the client auto-discover, or give the full endpoint `https://{{server-host}}/dav/calendar/` in clients that want a URL.
-- **Edits are refused on one calendar** — check your role there: viewers can read but not write.
+If you mark an event as private on the device, it is also private in TinyCld.
+
+**The other direction does not work yet.** An event that you make private in TinyCld has no private mark on the device. If you copy it there into another calendar, **the copy can be public**.
+
+## To delete a calendar
+
+Only the owner can delete a calendar. **This removes all its events for good.**
+
+A device cannot delete your personal calendar. It also cannot delete a calendar with more than 100 events and guests together. A private event counts two times, because of its **Busy** copy. Delete a large calendar in TinyCld: see [Calendar sharing and ownership](help://calendar:ownership).
+
+## If it does not connect
+
+- Type your email address as the user name.
+- Use an app password. With two-step verification on, the password of your account does not work.
 
 ## See also
 
-- [Dragging events](help://calendar:dragging-events)
+- [Inviting guests and answering invitations](help://calendar:guests)
+- [Reminders](help://calendar:reminders)

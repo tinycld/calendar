@@ -1,26 +1,16 @@
 ---
 title: Items from other apps on your calendar
-summary: Show and hide read-only feeds other apps contribute, like card due dates
-tags: [sources, feeds, boards, due dates, toggle]
+summary: Show and hide the items that other apps put on your calendar
+tags: [sources, due dates, toggle]
 order: 90
 ---
 
-Some apps in your workspace can place their own items on your calendar. For
-example, with the Boards app installed, every card with a due date appears as an
-all-day item on the day it is due.
+Another app can put its own items on your calendar, for example items with a due date.
 
-These items are read-only on the calendar: you can't drag them to a new day or
-edit them here, because they aren't calendar events — they belong to the app
-that contributed them. Selecting one takes you to the real thing (a card's due
-date opens the card), and any change you make there shows up on the calendar
-immediately.
+You cannot drag or edit these items in the calendar. They belong to their app. Press an item to open it there. A change that you make there also shows on the calendar.
 
-## Showing and hiding a feed
+## To show or hide them
 
-Each feed gets its own checkbox in the sidebar, below your calendars. Uncheck
-it to clear those items from the grid; check it to bring them back. This only
-changes what you see on this device — it doesn't change anything in the app
-the items come from.
+Each source has its own check box in the sidebar, below your calendars. Clear it to hide the items. The choice is only for this device.
 
-If you don't see a feed you expect, the app that provides it may not be
-installed — the list shows only feeds from apps in your workspace.
+If a source is not in the list, its app is not installed.

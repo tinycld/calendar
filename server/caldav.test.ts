@@ -433,6 +433,15 @@ describe('the events', () => {
         expect(await marked([])).toBe('default')
     })
 
+    // So a reader of `busy_status` compares with the words of `shared/busy-status.ts` only
+    test('the TRANSP word of a phone is the status of the row, in capitals', async () => {
+        const { owner, calendar } = await team()
+        const status = async (line: string) =>
+            (await fromPhone(owner, calendar, uid => ics(uid, 'Walk', line))).row.busy_status
+        expect(await status('TRANSP:TRANSPARENT')).toBe('TRANSPARENT')
+        expect(await status('TRANSP:transparent')).toBe('TRANSPARENT')
+    })
+
     test('a phone edit of an event that the web made private stays private', async () => {
         const { owner, calendar, path } = await team()
         const made = await insert(owner, EVENTS, eventIn(calendar, { title: 'Web' }))

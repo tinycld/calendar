@@ -14,6 +14,8 @@ import { Text, View } from 'react-native'
 import { storedTimes, zoneName } from '../lib/event-form-seed'
 import type { EventFormValues } from '../lib/event-schema'
 import { ruleStartOf } from '../lib/rule-start'
+import { BUSY_STATUS } from '../shared/busy-status'
+import { ReminderPermission } from './ReminderPermission'
 import { RepeatPicker } from './RepeatPicker'
 
 export interface CalendarChoice {
@@ -68,6 +70,7 @@ export function EventForm(props: EventFormProps) {
                 min={0}
                 max={10080}
             />
+            <ReminderPermission />
             <ButtonGroup
                 control={control}
                 name="calendar"
@@ -95,8 +98,8 @@ export function EventForm(props: EventFormProps) {
 }
 
 const STATUSES = [
-    { label: 'Busy', value: 'busy' },
-    { label: 'Free', value: 'free' },
+    { label: 'Busy', value: BUSY_STATUS.busy },
+    { label: 'Free', value: BUSY_STATUS.free },
 ]
 
 const VISIBILITIES = [
