@@ -193,7 +193,9 @@ const events = collection({
     },
     fieldRules: {
         // Not given on a busy copy: it would tell a viewer who made the private event
-        created_by: { read: event => eq(event.is_busy_copy, false), write: () => or() },
+        // A MOVE of `dav` checks the create rules on the stored row, which has a creator. So each session of the kind
+        // `server` passes, and `server/events.ts` keeps the value
+        created_by: { read: event => eq(event.is_busy_copy, false), write: ofServerSession },
         is_busy_copy: ofServer,
         busy_for: ofServer,
         ics: serverOnly,

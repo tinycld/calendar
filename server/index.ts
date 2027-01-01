@@ -8,6 +8,7 @@ import './calendars'
 import './delete'
 import './offboard'
 import './rpc'
+import './caldav'
 // After each other `beforeCommit` hook that writes a record
 import './audit'
 
