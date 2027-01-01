@@ -58,6 +58,13 @@ If you mark an event as private on the device, it is also private in TinyCld.
 
 **The other direction does not work yet.** An event that you make private in TinyCld has no private mark on the device. If you copy it there into another calendar, **the copy can be public**.
 
+## Access to Calendar
+
+The access that an admin gives you to Calendar also applies to the device.
+
+- **Read-only:** the device shows your calendars. The server refuses each change with the error **403**.
+- **None:** the device gets no calendar and no event. To a request for a calendar or an event that the device knows, the server answers **404**. To a request for a new calendar, it answers **403**. A device can then remove its copy. The calendars come back when you get access again.
+
 ## To delete a calendar
 
 Only the owner can delete a calendar. **This removes all its events for good.**

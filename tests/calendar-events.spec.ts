@@ -448,6 +448,35 @@ test('a form with a title and no calendar takes a calendar that comes later', as
     await expect(blocks(page, 'Waits for a calendar')).toHaveCount(1)
 })
 
+test('an open page says that the access ended, and shows the calendar again with it', async ({
+    page,
+    seedClock,
+    server,
+    newMember,
+}) => {
+    const { id, email, password } = await newMember('member')
+    await loginAs(page, email, password)
+    await navigateToPackage(page, 'calendar')
+    await showView(page, 'Day')
+    await makeEvent(page, { title: 'Still mine', day: seedDay(seedClock) })
+    await expect(blocks(page, 'Still mine')).toHaveCount(1)
+
+    const access = await server.records.create('core/org_pkg_access', {
+        user: id,
+        pkg: 'calendar',
+        access: 'none',
+    })
+    await expect(page.getByTestId('pkg-access-denied')).toContainText(
+        'You do not have access to Calendar.'
+    )
+    await expect(dateLabel(page)).toHaveCount(0)
+
+    await server.records.delete('core/org_pkg_access', String(access.id))
+    await expect(blocks(page, 'Still mine')).toHaveCount(1)
+    await expect(page.getByTestId('pkg-access-denied')).toHaveCount(0)
+    await expect(page.getByText('Your calendar was not made.')).toHaveCount(0)
+})
+
 test('c opens the new event form, and ⇧C in Schedule opens quick create', async ({ page }) => {
     await openCalendar(page)
     await page.keyboard.press('c')

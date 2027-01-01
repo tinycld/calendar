@@ -22,6 +22,7 @@ This is a feature package. It lives in `packages/calendar/` of a TinyCld clone. 
 |---|---|
 | `manifest.ts` | Name, version, peers, navigation entry and client slots |
 | `schema.ts` | The collections and their rules |
+| `schema/` | A copy of the rule term of core for the access level `none` |
 | `migrations/` | The database migrations |
 | `seed.ts` | Sample data, and the data of the test environments |
 | `server/` | Server code: hooks, rules of write access, guests, reminders, notifications, automation, audit, the hand-over of calendars and the CalDAV entry. Its tests are beside the modules |

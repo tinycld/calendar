@@ -93,4 +93,7 @@ Your personal calendar stays with your account and does not get a new owner. If 
 
 ## Access to Calendar
 
-A person who has no access to Calendar gets no reminders.
+An owner or an admin of the organization sets the [access of a person to each app](help://core:organizations).
+
+- **Read-only:** you see your calendars and events. You cannot change them.
+- **None:** you see nothing of Calendar, also not your own calendars and events, and a calendar app on your phone gets nothing. You get no new reminders and no new notifications of Calendar. The server keeps your data, and you see it again when you get access again.

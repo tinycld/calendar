@@ -166,7 +166,8 @@ describe('the personal calendar', () => {
 
     test('a guest gets none, also with the access to the package', async () => {
         const guest = await newUser('guest')
-        await expect(openCalendars(guest)).rejects.toMatchObject(refused('package_no_access'))
+        // A read: with no row, the rules answer it
+        expect(await openCalendars(guest)).toEqual({ id: null })
         await setAccess(guest, 'full')
         expect(await openCalendars(guest)).toEqual({ id: null })
         expect(await rows(guest, CALENDARS)).toEqual([])

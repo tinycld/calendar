@@ -4,7 +4,6 @@ import { and, eq, gt, inList } from '@ferrobase/client/filter'
 import { CALENDAR_PATH, eventPath, titleOf } from '@tinycld/calendar/shared/links'
 import { bindNotifications } from '@tinycld/core/server/notify'
 import { provideNotificationKinds, type Reader } from '@tinycld/core/server/notify/registry'
-import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
 import { fields } from './ferrobase-fields.ts'
 import { partsOf } from './parts.ts'
 import { type EventReaders, guestUsersOf, membersWhoRead, openCalendar } from './readers.ts'
@@ -36,8 +35,8 @@ const canRead = <A extends typeof CALENDARS | typeof EVENTS>(
 ) => can(reader, 'read', collection, { id } as Readable<A>)
 
 /**
- * Those of the people who can sign in and whose level in the package is not `none`: that level refuses the reads of
- * calendar data, so no title and no time go to such a person. With `only`, at most this one.
+ * Those of the people who can sign in. With `only`, at most this one. The level `none` of a person is not asked here: the
+ * read rules refuse such a person, and core asks at each delivery, push and rule of a person.
  */
 async function activeOf(db: ReadDb, people: readonly string[], only?: string) {
     const candidates = [...new Set(people)].filter(id => only === undefined || id === only)
@@ -50,8 +49,7 @@ async function activeOf(db: ReadDb, people: readonly string[], only?: string) {
         })
         for (const { id, role, disabled, deleted } of accounts) {
             if (disabled || deleted || role === undefined) continue
-            if ((await packageAccessOf(db, { id }, 'calendar')) !== 'none')
-                active.push({ id, role })
+            active.push({ id, role })
         }
     }
     return active
@@ -83,11 +81,15 @@ export async function audienceOf(db: ReadDb, eventId: string, only?: string): Pr
 
 /**
  * The people of an event that is gone, from its last values. Its guest rows went with it, and no rule can answer for
- * it. So only the members are left.
+ * it. So only the members are left, those who can read the calendar: the level `none` refuses that.
  */
 export async function audienceOfRemoved(db: ReadDb, event: EventReaders): Promise<string[]> {
     const members = await membersWhoRead(db, event)
-    return (await activeOf(db, members)).map(({ id }) => id)
+    const audience: string[] = []
+    for (const reader of await activeOf(db, members)) {
+        if (await canRead(reader, CALENDARS, event.calendar)) audience.push(reader.id)
+    }
+    return audience
 }
 
 const mayHear = async (db: ReadDb, userId: string) => (await activeOf(db, [userId])).length > 0

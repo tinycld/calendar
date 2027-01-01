@@ -19,6 +19,12 @@ import {
     text,
     user,
 } from '@ferrobase/client/schema'
+import { mayReadPackage } from './schema/package-level'
+
+// A person with the level `none` in Calendar reads nothing of it, also not the own data, so each read rule has this
+// term. It is no rule by itself. `event_reminders` has no read rule, so no user reads it: a rule of the term alone would
+// open it. With the term, the read rules of `events` and `guests` have 8 of the 8 `exists` that a rule can have
+const ofUsers = (rule: RuleExpr): RuleExpr => and(rule, mayReadPackage('calendar'))
 
 // Only server code with full authority writes such a field
 const ofServer = { write: () => or() }
@@ -82,7 +88,8 @@ const calendars = collection({
     },
     indexes: [{ fields: ['owner'] }, { fields: ['personal_for'], unique: true }],
     rules: {
-        read: (calendar): RuleExpr => or(eq(calendar.owner, user.id), isMember(calendar.id)),
+        read: (calendar): RuleExpr =>
+            ofUsers(or(eq(calendar.owner, user.id), isMember(calendar.id))),
         create: (calendar): RuleExpr =>
             and(eq(calendar.owner, user.id), inList(user.role, ['owner', 'admin', 'member'])),
         // `server/members.ts` keeps `owner`
@@ -106,7 +113,7 @@ const members = collection({
     indexes: [{ fields: ['calendar', 'user'], unique: true }, { fields: ['user'] }],
     rules: {
         read: (member): RuleExpr =>
-            or(eq(member.user, user.id), owns(member.calendar), isMember(member.calendar)),
+            ofUsers(or(eq(member.user, user.id), owns(member.calendar), isMember(member.calendar))),
         // `ne`: the create check counts the new row too. Without it, a user could add the own row as a manager
         create: (member): RuleExpr => and(ne(member.user, user.id), manages(member.calendar)),
         // `server/members.ts` keeps `calendar`, `user` and `color`
@@ -163,26 +170,28 @@ const events = collection({
     search: { fields: ['title', 'description', 'location'], analyzer: 'words' },
     rules: {
         read: (event): RuleExpr =>
-            or(
-                and(
-                    eq(event.is_busy_copy, false),
-                    or(
-                        manages(event.calendar),
-                        hasRole(event.calendar, 'editor'),
-                        and(
-                            or(ne(event.visibility, 'private'), eq(event.created_by, user.id)),
-                            isMember(event.calendar)
-                        ),
-                        isGuestOf(event.id)
+            ofUsers(
+                or(
+                    and(
+                        eq(event.is_busy_copy, false),
+                        or(
+                            manages(event.calendar),
+                            hasRole(event.calendar, 'editor'),
+                            and(
+                                or(ne(event.visibility, 'private'), eq(event.created_by, user.id)),
+                                isMember(event.calendar)
+                            ),
+                            isGuestOf(event.id)
+                        )
+                    ),
+                    and(
+                        eq(event.is_busy_copy, true),
+                        // `ne` on null is unknown: the author of a private event can be removed
+                        or(isNull(event.created_by), ne(event.created_by, user.id)),
+                        hasRole(event.calendar, 'viewer'),
+                        // A viewer who is a guest reads the event itself
+                        not(isGuestOf(event.busy_for))
                     )
-                ),
-                and(
-                    eq(event.is_busy_copy, true),
-                    // `ne` on null is unknown: the author of a private event can be removed
-                    or(isNull(event.created_by), ne(event.created_by, user.id)),
-                    hasRole(event.calendar, 'viewer'),
-                    // A viewer who is a guest reads the event itself
-                    not(isGuestOf(event.busy_for))
                 )
             ),
         create: (event): RuleExpr => realRow(event, writesEvents(event.calendar)),
@@ -242,18 +251,20 @@ const guests = collection({
     ],
     rules: {
         read: (guest): RuleExpr =>
-            or(
-                eq(guest.user, user.id),
-                manages(guest.calendar),
-                hasRole(guest.calendar, 'editor'),
-                and(eq(guest.is_private, false), isMember(guest.calendar)),
-                exists(guests, o => and(eq(o.event, guest.event), eq(o.user, user.id))),
-                exists(events, e => and(eq(e.id, guest.event), eq(e.created_by, user.id)), {
-                    through: [
-                        members,
-                        (m, e) => and(eq(m.calendar, e.calendar), eq(m.user, user.id)),
-                    ],
-                })
+            ofUsers(
+                or(
+                    eq(guest.user, user.id),
+                    manages(guest.calendar),
+                    hasRole(guest.calendar, 'editor'),
+                    and(eq(guest.is_private, false), isMember(guest.calendar)),
+                    exists(guests, o => and(eq(o.event, guest.event), eq(o.user, user.id))),
+                    exists(events, e => and(eq(e.id, guest.event), eq(e.created_by, user.id)), {
+                        through: [
+                            members,
+                            (m, e) => and(eq(m.calendar, e.calendar), eq(m.user, user.id)),
+                        ],
+                    })
+                )
             ),
         create: (guest): RuleExpr => and(inCalendarOfEvent(guest), writes(guest.calendar)),
         update: (guest): RuleExpr =>
@@ -282,7 +293,7 @@ const feeds = collection({
         etag: text(),
     },
     indexes: [{ fields: ['calendar'], unique: true }],
-    rules: { read: (feed): RuleExpr => manages(feed.calendar) },
+    rules: { read: (feed): RuleExpr => ofUsers(manages(feed.calendar)) },
 })
 
 // The next reminder of each event. Only server code reads and writes it

@@ -30,9 +30,8 @@ function argsOf<T>(schema: z.ZodType<T>, args: unknown, message: string): T {
 export const openCalendars = rpc.define('calendar.openCalendars', async (args: null, ctx) => {
     argsOf(noArgs, args, 'Your calendars cannot be opened.')
     const level = await packageAccessOf(ctx.db, ctx.user, 'calendar')
+    // This read has the rules of the caller, which give a guest with the level `none` nothing
     if (level === 'readonly' || ctx.user.role === 'guest') {
-        if (level === 'none')
-            await requirePackageWrite({ db: ctx.db, reject }, ctx.user, 'calendar')
         return { id: await findPersonal(ctx.db, ctx.user.id) }
     }
     await requirePackageWrite({ db: ctx.db, reject }, ctx.user, 'calendar')

@@ -801,11 +801,13 @@ describe('package access', () => {
         await expectReads(world)
     })
 
-    // CONVERSION.md "Package access": the guard refuses the writes, and the rules of the schema decide the reads
-    test('the level none refuses each write and hides no row', async () => {
+    // CONVERSION.md "Package access": the guard refuses the writes, and the rules of the schema refuse the reads
+    test('the level none refuses each write and hides each row', async () => {
         const world = await withAccess('none')
         await expectNoWrite(world, noAccess)
-        await expectReads(world)
+        for (const address of [CALENDARS, MEMBERS, EVENTS, GUESTS]) {
+            expect(await ids(world.manager, address)).toEqual([])
+        }
     })
 })
 

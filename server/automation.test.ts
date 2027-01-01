@@ -152,7 +152,7 @@ describe('a rule of a person', () => {
         expect(await runsOf(viewer, goneOfViewer)).toEqual([])
     })
 
-    // The rules of the collection permit this person to read the event, so only the owners of the event say no
+    // Not even a run with a refusal: its time says that an event was removed
     test('never starts for a member with the package level none', async () => {
         const admin = await clients.signIn('admin')
         const { owner, calendar, join } = await team(clients)
