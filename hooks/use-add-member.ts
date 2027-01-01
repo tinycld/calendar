@@ -28,7 +28,11 @@ export function useAddMember({ calendar, taken, onAdded }: AddMember) {
     const { persons, isReady, isError, retry } = usePersons()
     // An owner or an admin of the organization reads each row. Another user reads only the own one, so for them no
     // guest is offered
-    const { data: rows } = useLiveQuery({
+    const {
+        data: rows,
+        isLoadingError,
+        isCrashed,
+    } = useLiveQuery({
         queryKey: ['calendar-guest-access'],
         query: q => q.from({ row: accessRows }).where(({ row }) => eq(row.pkg, 'calendar')),
     })
@@ -82,6 +86,7 @@ export function useAddMember({ calendar, taken, onAdded }: AddMember) {
         hasMore: found.length > SHOWN,
         isReady,
         isError,
+        isAccessFailed: isLoadingError || isCrashed,
         retry,
         isAdding: add.isPending,
         submit,

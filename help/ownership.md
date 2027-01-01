@@ -79,7 +79,7 @@ administrator.
 
 An owner or an admin of the organization [removes a member](help://core:organizations) and chooses what happens to the work.
 
-**Give their work to another person:** that person becomes the owner of all calendars of the removed person, also of the personal calendar. This includes the private events. Members keep their access. A guest who gets the calendars cannot change them until an admin gives the guest full access to Calendar.
+**Give their work to another person:** that person becomes the owner of all calendars of the removed person, also of the personal calendar. This includes the private events. Members keep their access. A new owner whose [access to Calendar](#access-to-calendar) is **None** or **Read-only** also gets the calendars, but can manage them only after an admin gives that person full access. This also applies to a guest.
 
 **Keep their work:** on each calendar that other persons use, a manager becomes the owner. If such a calendar has no manager, the removal is refused. Make a member a manager first. The personal calendar stays with the removed account.
 

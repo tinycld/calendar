@@ -122,9 +122,16 @@ function Slot({
                 const { locationY, pageX, pageY } = event.nativeEvent
                 pressed.current = { y: locationY, place: placeOf(pageX, pageY) }
             }}
+            // A screen reader presses with no press-in, and must not get the one of a press that stopped. A press that
+            // goes on can have its press-out before its press, so the clear waits for a turn
+            onPressOut={() => {
+                const ended = pressed.current
+                setTimeout(() => {
+                    if (pressed.current === ended) pressed.current = {}
+                })
+            }}
             onPress={event => {
                 const { y, place } = pressed.current
-                // A screen reader presses with no press-in, and must not get the one of before
                 pressed.current = {}
                 const { pageX, pageY } = event.nativeEvent
                 if (isStillPress(place, placeOf(pageX, pageY))) onSlot(slotOf(day, y))

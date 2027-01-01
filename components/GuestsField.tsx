@@ -6,22 +6,28 @@ import { View } from 'react-native'
 import type { GuestEntry } from '../hooks/use-guest-entry'
 import { type Suggestion, suggestionsOf } from '../lib/guests'
 import { GuestRows } from './GuestRows'
+import { GuestsFailed } from './GuestsFailed'
 
 interface GuestsFieldProps {
     entry: GuestEntry
     added: { id: string }[]
     onRemoveAdded: (id: string) => void
     onRemoveStored: (id: string) => void
+    /** True when the stored guests did not load */
+    isFailed?: boolean
 }
 
 /** The guest list of the event form, with the field that adds to it. */
-export function GuestsField({ entry, added, onRemoveAdded, onRemoveStored }: GuestsFieldProps) {
+export function GuestsField(props: GuestsFieldProps) {
+    const { entry, added, onRemoveAdded, onRemoveStored, isFailed = false } = props
     // A guest of the form that is stored already is in both lists, and its row is the stored one
     const remove = (id: string) => {
         if (added.some(guest => guest.id === id)) onRemoveAdded(id)
         if (entry.isStored(id)) onRemoveStored(id)
     }
 
+    // With the stored guests not known, an added one can be a second time one of them, so there is no field and no list
+    if (isFailed) return <GuestsFailed isVisible />
     return (
         <View className="gap-2">
             <AddGuest entry={entry} />

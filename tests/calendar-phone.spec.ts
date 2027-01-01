@@ -60,6 +60,26 @@ test('a sideways swipe on the time grid makes no event, and a press does', async
     await expect(dialog).toBeVisible()
 })
 
+test('after a press that stopped, a press of a screen reader opens the form', async ({ page }) => {
+    await page.clock.install()
+    await openCalendar(page)
+    await openLink(page, { view: 'week', date: '2001-01-01' })
+    const slot = button(page, 'New event on Monday, January 1')
+    const box = await slot.boundingBox()
+    if (!box) throw new Error('the slot has no box')
+
+    // The release is above the grid, so the slot gets no press
+    await page.mouse.move(box.x + 10, 400)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 10, 10, { steps: 8 })
+    await page.mouse.up()
+    // The slot forgets a press by a timer of one turn. A screen reader comes much later than that, and a test does not
+    await page.clock.runFor(10)
+    // A screen reader sends a click with no press before it
+    await slot.dispatchEvent('click')
+    await expect(page.getByRole('dialog', { name: 'New Event', exact: true })).toBeVisible()
+})
+
 test('a press on an event opens the sheet', async ({ page }) => {
     await openCalendar(page)
     await blocks(page, 'Design Review').first().click()
