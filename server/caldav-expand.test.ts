@@ -12,7 +12,7 @@ import {
     testClients,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { type RuleCase, ruleCases } from '../shared/rrule-cases'
+import { type RuleCase, ruleCases } from '../shared/rrule-cases.fixture'
 import { CALENDARS, calendarOf, EVENTS, emailOf, eventIn } from '../tests/server-helpers'
 
 const MINUTE = 60_000

@@ -132,19 +132,23 @@ test.describe('5,000 events', () => {
         facts.push(`load before: ${load()}`)
         server = await startServer(newData())
         await seed(server, 'test-many-events')
-        const count = (where: string) =>
-            query<{ n: number }>(
-                server,
-                `SELECT count(*) AS n FROM calendar_events WHERE title LIKE 'Load event %' ${where}`
-            )[0]?.n
+        const count = (sql: string, ...values: number[]) =>
+            query<{ n: number }>(server, sql, ...values)[0]?.n
         const month = Date.parse(`${MONTH}-01T00:00:00Z`)
         const nextMonth = new Date(month)
         nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1)
-        facts.push(
-            `data: ${count('')} events, ${count("AND recurrence != ''")} repeated, ${count(
-                `AND start >= ${month} AND start < ${nextMonth.getTime()}`
-            )} start in ${MONTH}`
+        const all = count(
+            "SELECT count(*) AS n FROM calendar_events WHERE title LIKE 'Load event %'"
         )
+        const repeated = count(
+            "SELECT count(*) AS n FROM calendar_events WHERE title LIKE 'Load event %' AND recurrence != ''"
+        )
+        const inMonth = count(
+            "SELECT count(*) AS n FROM calendar_events WHERE title LIKE 'Load event %' AND start >= ? AND start < ?",
+            month,
+            nextMonth.getTime()
+        )
+        facts.push(`data: ${all} events, ${repeated} repeated, ${inMonth} start in ${MONTH}`)
         // Not `Load 1`: the saves of the form go there
         calendar =
             query<{ id: string }>(

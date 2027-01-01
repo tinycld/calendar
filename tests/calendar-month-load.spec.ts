@@ -10,6 +10,9 @@ test('one month of 5,000 events shows', async ({ page }) => {
     await openLink(page, { view: 'month' })
     const load = Date.now()
     await expect(page.getByRole('button', { name: /^Load event / }).first()).toBeVisible()
-    console.log(`month view, 5,000 events: ${Date.now() - load} ms after the load`)
+    test.info().annotations.push({
+        type: 'month view, 5,000 events',
+        description: `${Date.now() - load} ms after the load`,
+    })
     await expect(page.getByText('Too many events to show.')).toHaveCount(0)
 })

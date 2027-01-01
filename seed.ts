@@ -12,6 +12,7 @@ import {
     type SeedEvent,
     seedTimes,
 } from '@tinycld/calendar/shared/seed-data'
+import { MOST_EVENTS_IN_A_WRITE } from '@tinycld/calendar/shared/write-limits'
 
 const OWNER = 'user@tinycld.org'
 const OTHER = 'collaborator@tinycld.org'
@@ -147,9 +148,6 @@ async function putEvents(ctx: SeedContext, calendars: Calendars, user: string) {
     }
 }
 
-// The most events of one write: the hooks of a write share their time (G199)
-const MANY_AT_ONCE = 100
-
 // Thousands of `ctx.put` are one transaction each, so these rows go in batches with `ctx.db`. The seed does not own
 // them: a second run finds a batch and leaves it
 async function putManyEvents(ctx: SeedContext, owner: string) {
@@ -160,8 +158,8 @@ async function putManyEvents(ctx: SeedContext, owner: string) {
         await ctx.put('calendar/calendars', { id, owner, name, timezone: SEED_ZONE })
         calendars.push({ id, owner })
     }
-    for (let first = 1; first <= MANY_EVENTS.count; first += MANY_AT_ONCE) {
-        const last = Math.min(first + MANY_AT_ONCE - 1, MANY_EVENTS.count)
+    for (let first = 1; first <= MANY_EVENTS.count; first += MOST_EVENTS_IN_A_WRITE) {
+        const last = Math.min(first + MOST_EVENTS_IN_A_WRITE - 1, MANY_EVENTS.count)
         const rows = Array.from({ length: last - first + 1 }, (_, index) => {
             const event = manyEvent(first + index)
             return eventRow(ctx, event, calendars[event.calendarNumber])

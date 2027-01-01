@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { intlClock } from '../lib/intl-clock'
 import { expand } from './recurrence'
 import { recurrenceEnd } from './recurrence-end'
-import { ruleCases } from './rrule-cases'
+import { ruleCases } from './rrule-cases.fixture'
 
 const start = Date.UTC(2027, 2, 1, 9)
 const ends = Date.UTC(2027, 2, 1, 10)
@@ -55,7 +55,7 @@ describe('recurrenceEnd', () => {
     })
 })
 
-// Each rule of `rrule-cases.ts` with an UNTIL in place of its end, in zones at both sides of UTC
+// Each rule of `rrule-cases.fixture.ts` with an UNTIL in place of its end, in zones at both sides of UTC
 describe('recurrenceEnd is never before the end of the last instance', () => {
     const DAY = 86_400_000
     const digits = (ms: number) => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, '')
