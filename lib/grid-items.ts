@@ -1,9 +1,10 @@
 // What a view draws: one item for each instance of an event, and one for each item of another source
 import type { EventSourceItem } from '@tinycld/core/client/lib/event-sources/types'
-import { addDays, fromDateString } from '@tinycld/core/shared/lib/dates'
+import { addDays, fromDateString, toDateString } from '@tinycld/core/shared/lib/dates'
 import { lastDayOf } from '../shared/all-day'
 import { expand, occurrenceId, type SeriesEvent } from '../shared/recurrence'
 import type { ZoneClock } from '../shared/zone-clock'
+import { canDrag } from './can-drag'
 import { type DateRange, endOfDay } from './view-dates'
 
 export interface GridItem {
@@ -20,10 +21,16 @@ export interface GridItem {
     end: Date
     allDay: boolean
     color: string
+    /** The calendar of the event. Not there for an item of another source */
+    calendar?: string
+    /** True when a drag can change the event, for a user who can write its calendar */
+    isMovable?: boolean
 }
 
 export interface EventRow extends Omit<SeriesEvent, 'recurrence'> {
     id: string
+    calendar?: string
+    is_busy_copy?: boolean
     title?: string | null
     location?: string | null
     recurrence?: string | null
@@ -65,7 +72,10 @@ export function itemsOfEvent(event: EventRow, context: ItemContext): GridItem[] 
         const key = event.recurrence ? occurrenceId(event.id, instance.date) : event.id
         const title = event.title ?? ''
         const location = event.location ?? ''
-        return [{ key, eventId: event.id, title, location, color, allDay: event.all_day, ...times }]
+        const { calendar, all_day: allDay, recurrence, is_busy_copy = false } = event
+        const isMovable = canDrag({ all_day: allDay, recurrence, is_busy_copy }, true)
+        const item = { key, eventId: event.id, title, location, color, allDay, calendar, isMovable }
+        return [{ ...item, ...times }]
     })
 }
 
@@ -112,6 +122,12 @@ export function partOfDay(item: GridItem, day: Date): { start: Date; end: Date }
         start: item.start < first ? first : item.start,
         end: item.end > dayEnd ? dayEnd : item.end,
     }
+}
+
+/** True for the day in whose column the item has its lower edge. An end at midnight belongs to the day before. */
+export function endsInDay(item: { start: Date; end: Date }, day: Date) {
+    const last = Math.max(item.start.getTime(), item.end.getTime() - 1)
+    return toDateString(new Date(last)) === toDateString(day)
 }
 
 /** All-day items first, then by the start. */

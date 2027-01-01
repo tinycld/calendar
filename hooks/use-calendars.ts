@@ -35,6 +35,7 @@ export function useCalendars() {
                     ...calendar,
                     color: membership?.color || calendar.color || '',
                     membershipId: membership?.id,
+                    role: membership?.role,
                     group: calendar.is_subscribed ? ('subscribed' as const) : other,
                 }
             })

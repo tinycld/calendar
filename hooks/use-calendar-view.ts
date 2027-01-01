@@ -21,7 +21,12 @@ export interface LinkParams {
     at?: string
 }
 
-export type PressItem = (item: GridItem, event?: GestureResponderEvent) => void
+/** Where the press was. A tap of a drag gesture has the place and no event */
+interface PressPoint {
+    nativeEvent: Pick<GestureResponderEvent['nativeEvent'], 'pageX' | 'pageY'>
+}
+
+export type PressItem = (item: GridItem, event?: PressPoint) => void
 
 /** The view and the day that the address names, and the moves between them. */
 export function useCalendarView() {

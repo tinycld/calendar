@@ -11,12 +11,14 @@ export interface ServerWithDatabase {
     withDatabase<T>(run: (database: DatabaseSync) => T): T
 }
 
-export async function startWithDatabase(): Promise<ServerWithDatabase> {
+export async function startWithDatabase(
+    settings?: Record<string, string>
+): Promise<ServerWithDatabase> {
     // `startWithJobs` gives the server a temporary directory of its own, where its database is
     let directory = ''
     const server = await startWithJobs(() => {
         directory = process.env.TMPDIR ?? ''
-        return startCoreServer()
+        return startCoreServer('test', settings)
     })
     const found = globSync(join(directory, '*/db/data.sqlite'))
     const [path] = found

@@ -101,6 +101,14 @@ test('a user who can only read, with no calendar, gets the grid', async ({
     // The one box that stays is that of the invitations
     await expect(sidebar(page).getByRole('checkbox')).toHaveCount(1)
     await expect(page.getByRole('alert')).toHaveCount(0)
+    // No quick create: not from a slot, and not from a day with no event
+    await expect(page.getByRole('button', { name: /^New event on / })).toHaveCount(0)
+    await viewButton(page, 'Schedule').click()
+    await expect(page.getByTestId(`schedule-day-${seedDay(seedClock)}`)).toBeVisible()
+    await page.keyboard.press('Shift+C')
+    await page.getByText('Nothing planned', { exact: true }).first().click()
+    await expect(page.getByRole('dialog', { name: 'New Event' })).toHaveCount(0)
+    await expect(page.getByText('Create a calendar before adding events.')).toHaveCount(0)
 })
 
 test('a day of the month has its long date as the name', async ({ page, seedClock }) => {

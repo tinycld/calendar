@@ -1,7 +1,9 @@
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { Button } from '@tinycld/core/client/ui/button'
+import { LayerScope } from '@tinycld/core/client/ui/overlay'
 import { Popover, usePopoverContext } from '@tinycld/core/client/ui/popover'
 import { Clock, MapPin, X } from 'lucide-react-native'
+import type { ReactNode } from 'react'
 import { Text, useWindowDimensions, View } from 'react-native'
 import { useCalendars } from '../hooks/use-calendars'
 import { useEventDetail } from '../hooks/use-event-detail'
@@ -11,6 +13,7 @@ import { describeRule } from '../lib/recurrence-text'
 import { whenOf } from '../lib/view-dates'
 import { INVITATION_COLOR } from '../shared/colors'
 import { zoneFor } from '../shared/zone-clock'
+import { EventButtons, EventGuests } from './EventActions'
 
 const WIDTH = 360
 
@@ -37,9 +40,21 @@ export function EventDetailPopover() {
             label={detail.event?.title || 'Event'}
             testID="event-detail-popover"
         >
-            <Body event={detail.event} times={detail.times} />
+            <Keys>
+                <Body event={detail.event} times={detail.times} />
+            </Keys>
         </Popover>
     )
+}
+
+/**
+ * The `modal` scope of the shortcuts, for the keys of the event: they act, and those of the grid behind do not. The
+ * sheet of a phone has its own, and a second one inside it would be below it, so its keys would be muted.
+ */
+function Keys({ children }: { children: ReactNode }) {
+    const { close, isSheet } = usePopoverContext()
+    if (isSheet) return children
+    return <LayerScope onEscape={close}>{children}</LayerScope>
 }
 
 function Body({ event, times }: Pick<Detail, 'event' | 'times'>) {
@@ -89,6 +104,10 @@ function Body({ event, times }: Pick<Detail, 'event' | 'times'>) {
                 lines={isSheet ? undefined : 3}
             />
             <Line text={calendar?.name ?? invited} className="mt-2 pl-0.5 text-xs" />
+            <EventGuests event={event} />
+            <View className="mt-3">
+                <EventButtons event={event} onClose={close} />
+            </View>
         </View>
     )
 }

@@ -38,8 +38,8 @@ export const longDay = (day: string, options: Intl.DateTimeFormatOptions) =>
 type Server = Parameters<Parameters<typeof test>[2]>[0]['server']
 
 /**
- * A fixture: a calendar of the seeded user with one event at `start`, of one hour when `more` has no `ends`. The app
- * has no form for an event before Task 11 of the plan.
+ * A fixture: a calendar of the seeded user with one event at `start`, of one hour when `more` has no `ends`. For a
+ * spec that does not test the form.
  */
 export async function addEvent(
     server: Server,
@@ -75,8 +75,8 @@ export async function refuseSubscriptions(page: Page, collection: string, code: 
     })
 }
 
-export async function openCalendar(page: Page) {
-    await login(page)
+export async function openCalendar(page: Page, options?: Parameters<typeof login>[1]) {
+    await login(page, options)
     await navigateToPackage(page, 'calendar')
     await expect(dateLabel(page)).toBeVisible()
 }

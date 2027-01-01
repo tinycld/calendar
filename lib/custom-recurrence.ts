@@ -2,6 +2,7 @@ import { z } from '@tinycld/core/client/ui/form'
 import { buildRule, parseRule, type Rule, type RuleParts, WEEKDAYS } from '../shared/rrule'
 import {
     contextualPresets,
+    describeRule,
     type RuleStart,
     startWall,
     untilWall,
@@ -203,7 +204,10 @@ export function presetsWithRule(
     current: string
 ): { label: string; value: string }[] {
     const presets = contextualPresets(start)
-    const isListed = presets.some(preset => preset.value === current)
-    if (isListed || isShownInFull(current, start)) return presets
-    return [...presets, { label: 'Custom (from another app)', value: current }]
+    if (presets.some(preset => preset.value === current)) return presets
+    const words = describeRule(current, start)
+    if (isShownInFull(current, start)) return [...presets, { label: words, value: current }]
+    // 'Custom repeat' is the text of a rule that has no words
+    const label = words && words !== 'Custom repeat' ? `Custom: ${words}` : 'Custom'
+    return [...presets, { label, value: current }]
 }

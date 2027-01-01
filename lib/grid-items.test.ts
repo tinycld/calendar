@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { itemOfSource, itemsOfEvent, partOfDay, withoutReadCopies } from './grid-items'
+import { endsInDay, itemOfSource, itemsOfEvent, partOfDay, withoutReadCopies } from './grid-items'
 import { intlClock } from './intl-clock'
 
 const range = { start: new Date(2027, 0, 3), end: new Date(2027, 0, 9, 23, 59, 59, 999) }
@@ -68,6 +68,18 @@ describe('the part of an item in a day', () => {
             expect(partOfDay(item, new Date(2027, 0, 3))).toBeNull()
             expect(partOfDay(item, new Date(2027, 0, 5))).toBeNull()
         }
+    })
+
+    test('the end of an event is in one day, which at midnight is the day before', () => {
+        const ending = (ends: Date) => ({ start: new Date(2027, 0, 4, 23), end: ends })
+        const midnight = ending(new Date(2027, 0, 5))
+        expect(endsInDay(midnight, new Date(2027, 0, 4))).toBe(true)
+        expect(endsInDay(midnight, new Date(2027, 0, 5))).toBe(false)
+        const later = ending(new Date(2027, 0, 5, 1))
+        expect(endsInDay(later, new Date(2027, 0, 4))).toBe(false)
+        expect(endsInDay(later, new Date(2027, 0, 5))).toBe(true)
+        const at = new Date(2027, 0, 5)
+        expect(endsInDay({ start: at, end: at }, at)).toBe(true)
     })
 })
 
