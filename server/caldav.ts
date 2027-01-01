@@ -1,4 +1,4 @@
-// The calendars of each user for CalDAV, at `/dav/cal/...`. There is no alias: `/calendar` is the page of this package.
+// The calendars of each user for CalDAV, at `/dav/cal/...`. The old address `/calendar/...` has no alias.
 // The rules of `schema.ts` decide what a phone reads and writes
 import { registries } from 'ferrobase:server'
 

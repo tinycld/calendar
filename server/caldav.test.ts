@@ -12,6 +12,7 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { MOST_ROWS_DELETED_AT_ONCE } from '../shared/write-limits'
 import {
     CALENDARS,
     calendarOf,
@@ -304,7 +305,7 @@ describe('the events', () => {
         expect((await dav(owner, 'GET', path)).status).toBe(404)
     })
 
-    test('an editor who changes an event does not become its creator', async () => {
+    test('a PUT of an editor keeps the creator of the event', async () => {
         const { owner, calendar, join } = await team()
         const editor = await join('editor')
         const { uid, id, path } = await fromPhone(owner, calendar)
@@ -521,7 +522,7 @@ async function hidden() {
         view,
         secret,
         copy: String(copy.id),
-        copyPath: `${view}${copy.id}.ics`,
+        copyPath: `${view}${copy.dav_name}`,
         secretPath: `${view}${secret.path.split('/').at(-1)}`,
     }
 }
@@ -596,7 +597,7 @@ describe('a viewer of a private event', () => {
         await update(owner, EVENTS, made.id, { visibility: 'default' })
         const back = await sync(viewer, view, next.token)
         expect(back.text).toContain(SECRET)
-        expect(back.text).toContain(`${view}${copy.id}.ics`)
+        expect(back.text).toContain(`${view}${copy.dav_name}`)
         expect(back.text).not.toContain('SUMMARY:Busy')
     })
 
@@ -679,6 +680,42 @@ describe('a viewer of a private event', () => {
     })
 })
 
+describe('the address of a busy copy', () => {
+    const hrefsOf = (text: string) =>
+        [...text.matchAll(/<D:href>([^<]+\.ics)<\/D:href>/g)].map(found => found[1]).sort()
+
+    test('a PUT of an editor at the id of the copy gives no second resource there', async () => {
+        const { calendar, join, viewer, view, copy } = await hidden()
+        const editor = await join('editor')
+        const atId = await put(
+            editor,
+            `${pathOf(editor, calendar)}${copy}.ics`,
+            ics(newId(), 'At the id')
+        )
+        expect(atId.status, atId.text).toBe(201)
+        const hrefs = hrefsOf((await propfind(viewer, view)).text)
+        expect(hrefs).toHaveLength(2)
+        expect(new Set(hrefs).size).toBe(2)
+    })
+
+    test('a PUT of an editor at the name of the copy is refused', async () => {
+        const { calendar, join, viewer, view, copy } = await hidden()
+        const editor = await join('editor')
+        const name = String((await eventRow(copy)).dav_name)
+        expect(name).not.toBe(`${copy}.ics`)
+        const atName = await put(
+            editor,
+            `${pathOf(editor, calendar)}${name}`,
+            ics(newId(), 'At the name')
+        )
+        // The unique index on the name of a calendar: `dav` says only that there is a conflict
+        expect(atName.status, atName.text).toBe(409)
+        expect(atName.text).not.toContain(SECRET)
+        expect(hrefsOf((await propfind(viewer, view)).text)).toEqual([`${view}${name}`])
+        expect((await dav(viewer, 'GET', `${view}${name}`)).text).toContain('SUMMARY:Busy')
+    })
+})
+
 describe('the writes of a phone', () => {
     test('an editor cannot use a reserved UID', async () => {
         const { calendar, join, secret } = await hidden()
@@ -752,7 +789,8 @@ describe('the writes of a phone', () => {
 
     test('a DELETE of a large or a personal calendar is refused, and all stays', async () => {
         const { owner, calendar, path } = await team()
-        const ops: WriteOp[] = Array.from({ length: 201 }, () => ({
+        const large = MOST_ROWS_DELETED_AT_ONCE + 1
+        const ops: WriteOp[] = Array.from({ length: large }, () => ({
             op: 'insert',
             collection: EVENTS,
             row: eventIn(calendar),
@@ -760,10 +798,10 @@ describe('the writes of a phone', () => {
         for (let first = 0; first < ops.length; first += 100) {
             await owner.connection.write(ops.slice(first, first + 100))
         }
-        const large = await dav(owner, 'DELETE', path)
-        expect(large.status, large.text).toBe(403)
+        const refusal = await dav(owner, 'DELETE', path)
+        expect(refusal.status, refusal.text).toBe(403)
         expect(await server.records.get(CALENDARS, calendar.id)).not.toBeNull()
-        expect(await eventsOf(owner, calendar)).toHaveLength(201)
+        expect(await eventsOf(owner, calendar)).toHaveLength(large)
 
         const personal = await personalOf(owner)
         const { id } = await fromPhone(owner, personal)
