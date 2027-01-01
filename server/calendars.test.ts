@@ -691,7 +691,7 @@ describe('a delete that does not complete', () => {
         expect(await noticesOf(owner)).toEqual([
             expect.objectContaining({
                 title: 'Calendar not deleted: Old plans',
-                body: 'The delete did not complete. Some events can be gone. You can delete the calendar again.',
+                body: 'The delete did not complete. Some events can be gone. Try again, or ask an administrator.',
                 path: '/a/calendar',
                 record_collection: CALENDARS,
                 record_id: calendar.id,

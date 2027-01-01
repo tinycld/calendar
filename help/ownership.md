@@ -19,7 +19,8 @@ the calendar's member list and change their role to **Owner**.
 
 The delete of a calendar with many events takes some time. If it cannot
 complete, you get a notification. The calendar stays, but some of its events
-can be gone. You can delete the calendar again.
+can be gone. Delete the calendar again. If you cannot, ask an
+administrator.
 
 ## Leaving a calendar you own alone
 

@@ -152,7 +152,7 @@ export async function tellDeleteStopped(db: ReadDb, id: string, userId: string, 
         {
             type: 'calendar_delete_stopped',
             title: `Calendar not deleted: ${calendar.name}`,
-            body: 'The delete did not complete. Some events can be gone. You can delete the calendar again.',
+            body: 'The delete did not complete. Some events can be gone. Try again, or ask an administrator.',
             path: CALENDAR_PATH,
             record: { collection: CALENDARS, id },
         },
